@@ -3,6 +3,7 @@ import { buildings, cars, planters, posts, solids, type Building } from './layou
 import { glow, HAZE, neonCity, neonEnvironment, NEON } from './neon'
 import { drawIcon, type Icon } from './icons'
 import { holograms } from './holograms'
+import { projectScreens } from './projects'
 import { harbor } from './harbor'
 import { mergeStatic } from './merge'
 import { giants } from './giants'
@@ -487,7 +488,8 @@ export function buildScene(renderer: THREE.WebGLRenderer) {
   const works = infra()
   const big = giants((who) => onRoar(who))
   let onRoar: (who: 'worm' | 'ape' | 'kaiju') => void = () => {}
-  const holos = holograms()
+  const holos = holograms(), screens = projectScreens()
+  scene.add(screens.group)
   scene.add(holos.group)
   let onBlast: (x: number, z: number) => void = () => {}
   const port = harbor(() => onRoar('kaiju'), (x, z) => onBlast(x, z))
@@ -508,7 +510,7 @@ export function buildScene(renderer: THREE.WebGLRenderer) {
     setRoar(f: (who: 'worm' | 'ape' | 'kaiju') => void) { onRoar = f },
     setBlast(f: (x: number, z: number) => void) { onBlast = f },
     tick(t: number, dt: number, bike: THREE.Vector3, eye: THREE.Vector3) {
-      eggs.tick(t); crazy.tick(t); works.tick(t); big.tick(t, dt, bike); port.tick(t, dt, bike); holos.tick(t)
+      eggs.tick(t); crazy.tick(t); works.tick(t); big.tick(t, dt, bike); port.tick(t, dt, bike); holos.tick(t); screens.tick(t)
       // Il ne pleut pas sous un pont ni dans le tunnel.
       city.tick(t, ceilingHeight(eye.x, eye.z, eye.y) === Infinity)
     },

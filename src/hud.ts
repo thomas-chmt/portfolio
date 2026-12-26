@@ -1,4 +1,5 @@
 import type { Landing } from './bike/physics'
+import type { Project } from './projects'
 import type { Score } from './score'
 
 const $ = (id: string) => document.getElementById(id)!
@@ -17,7 +18,7 @@ export function describe({ air, flip, spin }: Landing): string | null {
   const half = Math.round(Math.abs(spin) / Math.PI)
   if (half) parts.push(String(half * 180))
   if (!parts.length && air < 0.9) return null
-  return `${parts.join(' + ') || 'Gros air'}  ${air.toFixed(1).replace('.', ',')} s`
+  return `${parts.join(' + ') || 'Big air'}  ${air.toFixed(1)} s`
 }
 
 function pop(el: HTMLElement, text: string) {
@@ -28,6 +29,20 @@ function pop(el: HTMLElement, text: string) {
 }
 export const showTrick = (text: string) => pop(trickEl, text)
 export const showPlace = (text: string) => pop(placeEl, text)
+export const showFinale = (text: string) => pop($('finale'), text)
+export const popFinds = (n: number, total: number) => pop(findsEl, `${n}/${total}`)
+const cardEl = $('card'), linkEl = $('card-link') as HTMLAnchorElement
+/** Fiche du projet devant lequel on se trouve. */
+export function showCard(p: Project | null) {
+  cardEl.hidden = !p
+  if (!p) return
+  cardEl.style.setProperty('--accent', p.accent)
+  $('card-name').textContent = p.name
+  $('card-text').textContent = p.text
+  linkEl.hidden = !p.link
+  if (p.link) { linkEl.href = p.link.url; linkEl.lastElementChild!.textContent = p.link.label }
+}
+export const openCard = () => { if (!cardEl.hidden && !linkEl.hidden) linkEl.click() }
 export const toggleHelp = (open?: boolean) => helpEl.classList.toggle('closed', open === undefined ? undefined : !open)
 
 const comboEl = $('combo'), pointsEl = $('points'), multEl = $('mult'), barEl = $('bar'), findsEl = $('finds')
@@ -36,8 +51,15 @@ export function setScore(s: Score) {
   if (s.combo !== lastCombo || s.pending !== lastPoints) {
     lastCombo = s.combo; lastPoints = s.pending
     comboEl.classList.toggle('on', s.combo > 0)
-    if (s.combo) { pointsEl.textContent = s.pending.toLocaleString('fr-FR'); multEl.textContent = `x${s.combo}` }
+    if (s.combo) { pointsEl.textContent = s.pending.toLocaleString('en-US'); multEl.textContent = `x${s.combo}` }
   }
   if (s.combo) barEl.style.transform = `scaleX(${s.progress})`
 }
 export function setFinds(n: number, total: number) { findsEl.textContent = `${n}/${total}` }
+
+// L'aide montre les lettres du vrai clavier : ZQSD en AZERTY, WASD ailleurs.
+type Keyboard = { getLayoutMap(): Promise<Map<string, string>> }
+const keys = document.querySelectorAll<HTMLElement>('[data-key]')
+const label = (get: (code: string) => string | undefined) => keys.forEach((k) => { k.textContent = (get(k.dataset.key!) ?? k.textContent!).toUpperCase() })
+if (navigator.language === 'fr' || navigator.language === 'fr-FR') label((c) => ({ KeyW: 'z', KeyA: 'q' })[c])
+;(navigator as { keyboard?: Keyboard }).keyboard?.getLayoutMap?.().then((m) => label((c) => m.get(c))).catch(() => {})

@@ -31,7 +31,7 @@ export function easterEggs() {
     group.add(m)
     return m
   }
-  const ink = '#080a14', cream = '#d8f7ff', coral = '#ff2e74', yellow = '#f4e52e', teal = '#0d5f80'
+  const ink = '#080a14', cream = '#d8f7ff', coral = '#ff2e74', yellow = '#f4e52e'
   const text = (c: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, color: string, max?: number) => {
     c.font = `${size}px Bungee`; c.textAlign = 'center'; c.textBaseline = 'middle'
     c.fillStyle = color; c.fillText(s, x, y, max)
@@ -90,21 +90,11 @@ export function easterEggs() {
   }, { transparent: true })
   cake.position.set(21.96, 2.6, -3.2); cake.rotation.y = -Math.PI / 2
 
-  // Les Dents de la mer : le panneau d'affichage derrière le skatepark
+  // Le panneau d'affichage derrière le skatepark ; son écran est dans projects.ts
   {
     const s = SPOTS.billboard
     for (const dx of [-6, 0, 6]) add(cyl(0.18, 0.18, 4), dark, s.x + dx, 2, s.z + 0.35)
-    add(box(17, 6.4, 0.3), dark, s.x, 6.6, s.z + 0.2)
-    const b = panel(16.4, 5.8, 70, (c, W, H) => {
-      c.fillStyle = '#1c1238'; c.fillRect(0, 0, W, H)
-      c.fillStyle = coral; c.beginPath(); c.arc(W * 0.8, H * 0.62, H * 0.24, 0, 7); c.fill()
-      c.fillStyle = '#19e0ff'; c.beginPath(); c.moveTo(W * 0.3, H * 0.84); c.quadraticCurveTo(W * 0.48, H * 0.6, W * 0.58, H * 0.1); c.quadraticCurveTo(W * 0.56, H * 0.6, W * 0.66, H * 0.84); c.fill()
-      c.fillStyle = teal; c.beginPath(); c.moveTo(0, H)
-      for (let x = 0; x <= W; x += 8) c.lineTo(x, H * 0.76 + Math.sin(x / 38) * 11)
-      c.lineTo(W, H); c.fill()
-      drawIcon(c, 'bike', W * 0.16, H * 0.6, 44, yellow, 0.16)
-    })
-    b.position.set(s.x, 6.6, s.z + 0.03); b.rotation.y = Math.PI
+    add(box(17, 6.4, 0.3), dark, s.x, 5.4, s.z + 0.2)
   }
 
   // Enseignes : arcade, café, livreur de pizzas, vidéoclub

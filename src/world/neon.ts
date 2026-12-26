@@ -10,10 +10,10 @@ import { groundHeight } from './world'
 /** Palette néon. `glow()` pousse une couleur au-dessus de 1 pour que le bloom l'attrape. */
 export const NEON = { pink: 0xff2e74, cyan: 0x19e0ff, acid: 0xf4e52e, violet: 0x8a4dff, orange: 0xff7a1a }
 export const HAZE = 0x2a1a4a
-const PINK_CSS = '#ff2e74', CYAN_CSS = '#19e0ff', ACID_CSS = '#f4e52e', NIGHT = '#080a14', PALE = '#d8f7ff'
+const PINK_CSS = '#ff2e74', CYAN_CSS = '#19e0ff', ACID_CSS = '#f4e52e', NIGHT = '#080a14'
 
-export const glow = (color: number, power = 2) => new THREE.Color(color).multiplyScalar(power)
-export const glowMat = (color: number, power = 2) => new THREE.MeshBasicMaterial({ color: glow(color, power) })
+export const glow = (color: THREE.ColorRepresentation, power = 2) => new THREE.Color(color).multiplyScalar(power)
+export const glowMat = (color: THREE.ColorRepresentation, power = 2) => new THREE.MeshBasicMaterial({ color: glow(color, power) })
 
 /** Environnement réfléchi par le sol mouillé et les carrosseries : quelques bandes de néon dans le noir. */
 export function neonEnvironment(renderer: THREE.WebGLRenderer) {
@@ -267,47 +267,9 @@ function rain() {
   return { lines, tick: (t: number) => { m.uniforms.t.value = t % 600 } }
 }
 
-/** Écrans géants et enseignes verticales sur les façades. */
-function ads() {
-  const group = new THREE.Group(), screens: THREE.ShaderMaterial[] = []
-  const screen = (x: number, y: number, z: number, ry: number, w: number, h: number, draw: (c: CanvasRenderingContext2D, W: number, H: number) => void) => {
-    const W = Math.round(w * 56), H = Math.round(h * 56)
-    const m = new THREE.ShaderMaterial({
-      uniforms: { map: { value: canvasTexture(W, H, (c) => { c.fillStyle = NIGHT; c.fillRect(0, 0, W, H); c.save(); draw(c, W, H); c.restore(); c.strokeStyle = CYAN_CSS; c.lineWidth = 6; c.strokeRect(3, 3, W - 6, H - 6) }) }, t: { value: 0 }, k: { value: screens.length * 1.7 }, h: { value: h } },
-      vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      // Balayage et petit décrochage de temps en temps ; jamais de flash plein écran.
-      fragmentShader: `uniform sampler2D map; uniform float t, k, h; varying vec2 u;
-        void main(){ float g = step(.94, fract(t * .13 + k)); float row = floor(u.y * h * 2.);
-          vec2 p = u; p.x += g * (fract(sin(row * 91.7 + floor(t * 9.)) * 437.) - .5) * .09;
-          vec3 c = vec3(texture2D(map, p + vec2(.004 * g, 0.)).r, texture2D(map, p).g, texture2D(map, p - vec2(.004 * g, 0.)).b);
-          c *= 1.15 + .12 * sin(u.y * h * 40.) + .25 * smoothstep(.06, 0., abs(fract(u.y + t * .12 + k) - .5));
-          gl_FragColor = vec4(c, 1.);
-          #include <colorspace_fragment>
-        }`,
-    })
-    screens.push(m)
-    const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m)
-    o.position.set(x, y, z); o.rotation.y = ry
-    group.add(o)
-  }
-  const mid = (b: Building) => [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2]
-  const b = buildings
-  const icons = (list: [Icon, string][]) => (c: CanvasRenderingContext2D, W: number, H: number) => list.forEach(([n, color], i) => drawIcon(c, n, ((i + 0.5) / list.length) * W, H / 2, Math.min(H * 0.36, (W / list.length) * 0.4), color, 0.12))
-  // Blade Runner : le mouton électrique
-  screen(b[0].x0 - 0.12, 6.6, mid(b[0])[1], -Math.PI / 2, 14, 6.4, (c, W, H) => {
-    c.translate(W / 2, H * 0.52); c.scale(H * 1.15, H * 1.15)
-    c.fillStyle = PALE
-    for (const [x, y, r] of [[0, -0.06, 0.18], [-0.13, 0, 0.16], [0.13, 0, 0.16], [-0.07, -0.16, 0.14], [0.08, -0.16, 0.14]]) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill() }
-    for (const x of [-0.14, -0.05, 0.05, 0.14]) c.fillRect(x - 0.012, 0.12, 0.024, 0.18)
-    c.fillStyle = PINK_CSS; c.beginPath(); c.ellipse(0.27, -0.1, 0.1, 0.075, 0.4, 0, 7); c.fill()
-    c.fillStyle = CYAN_CSS; c.fillRect(0.28, -0.14, 0.03, 0.03)
-    c.strokeStyle = ACID_CSS; c.lineWidth = 0.02; c.beginPath(); c.moveTo(-0.28, 0); c.bezierCurveTo(-0.5, 0, -0.4, 0.28, -0.6, 0.28); c.stroke()
-    c.strokeRect(-0.68, 0.23, 0.08, 0.1)
-  })
-  screen(b[4].x0 - 0.12, 4, mid(b[4])[1], -Math.PI / 2, 10, 3.3, icons([['bowl', PINK_CSS], ['bowl', ACID_CSS], ['bowl', PINK_CSS]]))
-  screen(b[3].x1 + 0.12, 8, mid(b[3])[1], Math.PI / 2, 13, 5.6, icons([['bike', CYAN_CSS], ['bolt', ACID_CSS]]))
-  const plaza: [Icon, string][][] = [[['eye', CYAN_CSS], ['heart', PINK_CSS]], [['hand', PINK_CSS], ['bolt', ACID_CSS]], [['bike', ACID_CSS], ['up', CYAN_CSS]]]
-  for (const i of [8, 9, 10]) screen(mid(b[i])[0], b[i].y + b[i].h - 3.6, b[i].z1 + 0.12, 0, 12, 4.4, icons(plaza[i - 8]))
+/** Enseignes verticales sur les façades. Les écrans géants sont dans projects.ts. */
+function signs() {
+  const group = new THREE.Group(), b = buildings
   // Enseignes verticales, en drapeau, bien au-dessus de la rue
   const flag = (q: Building, side: 0 | 1, name: Icon, n: number, color: string, neon: number) => {
     const h = n * 1.5 + 0.3, x = side ? q.x1 - 0.8 : q.x0 + 0.8, z = q.z0 - 1, y = q.y + 5.4 + h / 2
@@ -318,12 +280,12 @@ function ads() {
   }
   flag(b[0], 0, 'cup', 3, CYAN_CSS, NEON.pink); flag(b[1], 0, 'heart', 4, PINK_CSS, NEON.cyan); flag(b[2], 1, 'fish', 4, ACID_CSS, NEON.violet)
   flag(b[3], 1, 'hand', 3, CYAN_CSS, NEON.pink); flag(b[6], 0, 'bike', 5, ACID_CSS, NEON.pink); flag(b[7], 1, 'eye', 6, PINK_CSS, NEON.cyan)
-  return { group, tick: (t: number) => { for (const s of screens) s.uniforms.t.value = t } }
+  return group
 }
 
 export function neonCity() {
   const group = new THREE.Group()
-  const cars = traffic(), fish = koi(), drops = rain(), signs = ads()
-  group.add(edges(), pools(), skyline(), cars.group, fish.fish, drops.lines, signs.group)
-  return { group, tick(t: number, open: boolean) { drops.lines.visible = open; cars.tick(t); fish.tick(t); drops.tick(t); signs.tick(t) } }
+  const cars = traffic(), fish = koi(), drops = rain()
+  group.add(edges(), pools(), skyline(), cars.group, fish.fish, drops.lines, signs())
+  return { group, tick(t: number, open: boolean) { drops.lines.visible = open; cars.tick(t); fish.tick(t); drops.tick(t) } }
 }

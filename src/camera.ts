@@ -31,6 +31,9 @@ export class ChaseCamera {
   /** 0 à 1 : gros plan de profil pour la scène de mort. */
   drama = 0
   private zoomed = 0
+  /** Vrai face à un écran géant : la caméra descend et relève la tête pour le montrer en entier. */
+  gaze = false
+  private gazed = 0
   /** Part de la distance réellement utilisée (1 = aucun obstacle). */
   private pull = 1
 
@@ -112,7 +115,8 @@ export class ChaseCamera {
     const angle = this.yaw + this.orbit.yaw + this.side * 1.2 + (this.turned = damp(this.turned, lerp(this.swing, 0.75, this.drama), this.drama ? 5 : 3, dt))
     const sx = -Math.sin(angle), sz = -Math.cos(angle)
 
-    const baseD = view.dist + v * 0.16, baseH = view.height + v * 0.05
+    this.gazed = damp(this.gazed, this.gaze ? 1 : 0, 2.6, dt)
+    const baseD = lerp(view.dist + v * 0.16, 11 * clamp(1.05 / this.camera.aspect, 1, 1.9), this.gazed), baseH = lerp(view.height + v * 0.05, 3.2, this.gazed)
     this.zoomed = damp(this.zoomed, this.drama, dt >= 1 ? 99 : 5, dt)
     const radius = Math.hypot(baseD, baseH) * lerp(this.orbit.zoom, 0.52, this.zoomed)
     const tilt = clamp(Math.atan2(baseH, baseD) + this.orbit.pitch, 0.06, 1.45)
@@ -147,7 +151,7 @@ export class ChaseCamera {
     this.camera.position.set(cx, cy, cz)
 
     const ahead = view.ahead * Math.min(1, this.dist / view.dist)
-    this.look.set(pos.x - sx * ahead, damp(this.look.y, pos.y + view.look + this.zoomed * 0.75, 11, dt), pos.z - sz * ahead)
+    this.look.set(pos.x - sx * ahead, damp(this.look.y, pos.y + lerp(view.look, 2.5, this.gazed) + this.zoomed * 0.75, 11, dt), pos.z - sz * ahead)
     this.camera.lookAt(this.look)
     this.camera.fov = damp(this.camera.fov, 55 + clamp(v - 6, 0, 12) * 1.1, 4, dt)
     this.camera.updateProjectionMatrix()

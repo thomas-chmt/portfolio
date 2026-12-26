@@ -306,6 +306,10 @@ obstacle(SPOTS.booth.x, SPOTS.booth.z, 0.65, 0.65, 2.8)
 obstacle(SPOTS.busStop.x + 0.3, SPOTS.busStop.z + 1.8, 0.3, 1, 0.6)
 for (const dx of [-6, 0, 6]) obstacle(SPOTS.billboard.x + dx, SPOTS.billboard.z + 0.35, 0.25, 0.25, 9)
 
+/** Le petit cimetière des vieux projets, au sud du skatepark. */
+export const GRAVES = [-20, -14, -8].map((x) => ({ x, z: 90 }))
+for (const g of GRAVES) obstacle(g.x, g.z, 1.1, 0.25, 2.6)
+
 /** Obstacles ronds : troncs et lampadaires. */
 export interface Post { x: number; z: number; y: number; r: number; kind: 'tree' | 'lamp'; scale: number }
 export const posts: Post[] = []
@@ -348,14 +352,14 @@ obstacle(WORM.x, WORM.z, 2.6, 2.6, 1.6)
 
 export interface Spawn { name: string; x: number; z: number; yaw: number }
 export const spawns: Spawn[] = [
-  { name: 'La place', x: 0, z: -36, yaw: 0 },
-  { name: 'Le sommet', x: -4, z: -171, yaw: 1.3 },
-  { name: 'Le skatepark', x: -66, z: 50, yaw: Math.PI / 2 },
-  { name: 'Le gap du toit', x: 30, z: -58, yaw: 0 },
-  { name: 'La méga rampe', x: MEGA.x, z: -65, yaw: 0 },
-  { name: 'Le pont et les toits', x: 47.5, z: 6, yaw: 0 },
-  { name: 'Le looping', x: -54, z: -27, yaw: 0 },
-  { name: 'Le tunnel', x: -16, z: -8, yaw: Math.PI },
+  { name: 'The plaza', x: 0, z: -36, yaw: 0 },
+  { name: 'The summit', x: -4, z: -171, yaw: 1.3 },
+  { name: 'The skatepark', x: -66, z: 50, yaw: Math.PI / 2 },
+  { name: 'The roof gap', x: 30, z: -58, yaw: 0 },
+  { name: 'The mega ramp', x: MEGA.x, z: -65, yaw: 0 },
+  { name: 'Bridge and rooftops', x: 47.5, z: 6, yaw: 0 },
+  { name: 'The loop', x: -54, z: -27, yaw: 0 },
+  { name: 'The tunnel', x: -16, z: -8, yaw: Math.PI },
   { name: '88', x: -88, z: 26.9, yaw: Math.PI / 2 },
-  { name: 'Le port', x: PASS_X, z: 126, yaw: 0 },
+  { name: 'The harbour', x: PASS_X, z: 126, yaw: 0 },
 ]

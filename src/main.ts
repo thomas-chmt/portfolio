@@ -12,8 +12,9 @@ import { Score } from './score'
 import { touchControls } from './touch'
 import { Portals } from './world/portals'
 import { GhostChase } from './world/chase'
+import { projectAt } from './world/projects'
 import { Discoveries, zones } from './world/zones'
-import { describe, setFinds, setScore, setSpeed, showPlace, showTrick, toggleHelp } from './hud'
+import { describe, openCard, popFinds, setFinds, showCard, showFinale, setScore, setSpeed, showPlace, showTrick, toggleHelp } from './hud'
 import { input, listen } from './input'
 import { NeonRenderer } from './render'
 import { spawns } from './world/layout'
@@ -21,7 +22,7 @@ import { lerp } from './world/math'
 import { buildScene } from './world/scene'
 
 // Les graffs sont dessinés en canvas : la police doit être prête avant.
-await Promise.all([document.fonts.load('170px Bungee'), document.fonts.load('700 100px "Chakra Petch"')]).catch(() => {})
+await Promise.all([document.fonts.load('170px Bungee'), document.fonts.load('600 100px "Chakra Petch"'), document.fonts.load('700 100px "Chakra Petch"')]).catch(() => {})
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })
 renderer.shadowMap.enabled = true
@@ -42,6 +43,7 @@ const view = new NeonRenderer(renderer, world.scene, chase.camera)
 const prev = new THREE.Vector3(), pos = new THREE.Vector3()
 const score = new Score(), finds = new Discoveries()
 let teleported = false
+let project: ReturnType<typeof projectAt> = null
 let acc = 0, helpOpen = true, ridden = 0, time = 0
 
 /** Durée de la scène de mort dans le tunnel, puis de la réouverture de l'iris. */
@@ -74,17 +76,17 @@ bike.onLand = (l) => {
 bike.onCrash = () => {
   sound.crash()
   score.reset()
-  showTrick('Boîte !')
+  showTrick('Wipeout!')
 }
 bike.onEvent = (e) => {
   if (e === 'loop') {
     score.add(600)
     sound.trick(score.combo)
-    showTrick('Looping !')
+    showTrick('Loop!')
   } else {
     sound[e]()
     if (e === 'portal' || e === 'splash') teleported = true
-    if (e === 'splash') { score.reset(); showTrick('Plouf !') }
+    if (e === 'splash') { score.reset(); showTrick('Splash!') }
   }
 }
 ghost.onEnter = (on) => { model.munching = on; chase.swing = on ? 0.27 : 0 }
@@ -106,21 +108,22 @@ ghost.onPhase = (p) => {
 world.setBlast((x, z) => {
   const d = Math.hypot(bike.x - x, bike.z - z)
   if (d < 45) sound.blast(1 - d / 60)
-  if (d < 3.8 && bike.launch(12)) { score.add(300); sound.trick(score.combo); showTrick('Soufflé !') }
+  if (d < 3.8 && bike.launch(12)) { score.add(300); sound.trick(score.combo); showTrick('Blasted!') }
 })
 world.setRoar((who) => sound.roar(who))
-score.onBank = (total, record) => { if (record) showPlace(`Record : ${total.toLocaleString('fr-FR')}`) }
-finds.onFind = (z) => {
+score.onBank = (total, record) => { if (record) showPlace(`New record: ${total.toLocaleString('en-US')}`) }
+finds.onFind = () => {
   sound.found()
-  showPlace(`Trouvé : ${z.name}`)
-  setFinds(finds.count, zones.length)
+  popFinds(finds.count, zones.length)
+  if (finds.count === zones.length) showFinale('Congratulations, you visited the whole map!')
 }
 setFinds(finds.count, zones.length)
 listen((code) => {
   const digit = /^(?:Digit|Numpad)(\d)$/.exec(code)
   if (digit) goTo((+digit[1] + 9) % 10) // la touche 0 est la dixième
   if (code === 'KeyR') { bike.respawn(); sync() }
-  if (code === 'KeyM') showPlace(sound.toggle() ? 'Son coupé' : 'Son activé')
+  if (code === 'KeyM') showPlace(sound.toggle() ? 'Sound off' : 'Sound on')
+  if (code === 'KeyE') openCard()
   if (code === 'KeyC') chase.toggleView()
   if (code === 'KeyH') toggleHelp((helpOpen = !helpOpen))
 })
@@ -167,6 +170,10 @@ function advance(real: number) {
   score.update(dt, bike.grounded)
   setScore(score)
   finds.update(bike)
+  const facing = projectAt(bike.x, bike.y, bike.z)
+  if (facing !== project) showCard((project = facing)?.project ?? null)
+  const s = facing?.screen, dir = bike.yaw
+  chase.gaze = !!s && bike.grounded && bike.crashed <= 0 && Math.sin(dir) * Math.sin(s.ry) + Math.cos(dir) * Math.cos(s.ry) < -0.6
   sound.update(bike, input.forward, dt)
   setSpeed(bike.grounded ? bike.speed : Math.hypot(bike.vx, bike.vz))
 
