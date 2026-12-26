@@ -1,0 +1,190 @@
+import '@fontsource/bungee/400.css'
+import '@fontsource/chakra-petch/500.css'
+import '@fontsource/chakra-petch/600.css'
+import '@fontsource/chakra-petch/700.css'
+import './style.css'
+import * as THREE from 'three'
+import { BikeModel } from './bike/model'
+import { BikePhysics, CRASH_TIME, STEP } from './bike/physics'
+import { ChaseCamera } from './camera'
+import { sound } from './audio'
+import { Score } from './score'
+import { touchControls } from './touch'
+import { Portals } from './world/portals'
+import { GhostChase } from './world/chase'
+import { Discoveries, zones } from './world/zones'
+import { describe, setFinds, setScore, setSpeed, showPlace, showTrick, toggleHelp } from './hud'
+import { input, listen } from './input'
+import { NeonRenderer } from './render'
+import { spawns } from './world/layout'
+import { lerp } from './world/math'
+import { buildScene } from './world/scene'
+
+// Les graffs sont dessinés en canvas : la police doit être prête avant.
+await Promise.all([document.fonts.load('170px Bungee'), document.fonts.load('700 100px "Chakra Petch"')]).catch(() => {})
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })
+renderer.shadowMap.enabled = true
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+document.getElementById('app')!.append(renderer.domElement)
+
+const world = buildScene(renderer)
+const bike = new BikePhysics()
+const model = new BikeModel()
+const chase = new ChaseCamera()
+world.scene.add(model.root, model.streak.mesh, model.car.fire)
+const ghost = new GhostChase()
+const portals = new Portals()
+world.scene.add(ghost.group, portals.group)
+model.onCar = (on) => { sound.timeJump(on); if (on) showTrick('88') }
+const view = new NeonRenderer(renderer, world.scene, chase.camera)
+
+const prev = new THREE.Vector3(), pos = new THREE.Vector3()
+const score = new Score(), finds = new Discoveries()
+let teleported = false
+let acc = 0, helpOpen = true, ridden = 0, time = 0
+
+/** Durée de la scène de mort dans le tunnel, puis de la réouverture de l'iris. */
+const DEATH = 2.35, REOPEN = 0.45
+const iris = document.getElementById('iris')!
+let reopen = 0
+function setIris(k: number) { iris.hidden = k >= 1; iris.style.setProperty('--open', String(Math.max(0, k) ** 2)) }
+
+function sync() {
+  model.revive()
+  chase.drama = 0
+  prev.set(bike.x, bike.y, bike.z)
+  acc = 0
+  chase.snap(bike)
+}
+function goTo(i: number) {
+  score.reset()
+  const s = spawns[i]
+  bike.spawn(s.x, s.z, s.yaw)
+  sync()
+  showPlace(s.name)
+}
+
+bike.onLand = (l) => {
+  sound.land(bike.compress)
+  const points = score.land(l), name = describe(l)
+  if (name) showTrick(name)
+  if (points) sound.trick(score.combo)
+}
+bike.onCrash = () => {
+  sound.crash()
+  score.reset()
+  showTrick('Boîte !')
+}
+bike.onEvent = (e) => {
+  if (e === 'loop') {
+    score.add(600)
+    sound.trick(score.combo)
+    showTrick('Looping !')
+  } else {
+    sound[e]()
+    if (e === 'portal' || e === 'splash') teleported = true
+    if (e === 'splash') { score.reset(); showTrick('Plouf !') }
+  }
+}
+ghost.onEnter = (on) => { model.munching = on; chase.swing = on ? 0.27 : 0 }
+ghost.onEat = (big) => { sound.chomp(big); model.muncher.bite(big) }
+ghost.onPhase = (p) => {
+  sound.ghost(p)
+  if (p === 'hit') { // croqué : sa scène de mort, puis retour à la place
+    score.reset()
+    bike.speed = bike.vx = bike.vy = bike.vz = 0
+    model.die()
+    chase.drama = 1
+  }
+  if (p === 'caught') {
+    score.add(800)
+    showTrick('+800')
+    finds.unlock(zones.find((z) => z.id === 'ghost')!)
+  }
+}
+world.setBlast((x, z) => {
+  const d = Math.hypot(bike.x - x, bike.z - z)
+  if (d < 45) sound.blast(1 - d / 60)
+  if (d < 3.8 && bike.launch(12)) { score.add(300); sound.trick(score.combo); showTrick('Soufflé !') }
+})
+world.setRoar((who) => sound.roar(who))
+score.onBank = (total, record) => { if (record) showPlace(`Record : ${total.toLocaleString('fr-FR')}`) }
+finds.onFind = (z) => {
+  sound.found()
+  showPlace(`Trouvé : ${z.name}`)
+  setFinds(finds.count, zones.length)
+}
+setFinds(finds.count, zones.length)
+listen((code) => {
+  const digit = /^(?:Digit|Numpad)(\d)$/.exec(code)
+  if (digit) goTo((+digit[1] + 9) % 10) // la touche 0 est la dixième
+  if (code === 'KeyR') { bike.respawn(); sync() }
+  if (code === 'KeyM') showPlace(sound.toggle() ? 'Son coupé' : 'Son activé')
+  if (code === 'KeyC') chase.toggleView()
+  if (code === 'KeyH') toggleHelp((helpOpen = !helpOpen))
+})
+
+chase.attach(renderer.domElement)
+for (const t of ['keydown', 'pointerup']) addEventListener(t, () => sound.start())
+let place = 0
+touchControls(() => goTo((place = (place + 1) % spawns.length)))
+document.getElementById('hint')!.addEventListener('click', () => toggleHelp((helpOpen = true)))
+document.getElementById('close')!.addEventListener('click', () => toggleHelp((helpOpen = false)))
+
+function resize() {
+  view.resize()
+  chase.camera.aspect = innerWidth / innerHeight
+  chase.camera.updateProjectionMatrix()
+}
+addEventListener('resize', resize)
+resize()
+
+function advance(real: number) {
+  // Léger ralenti au moment de l'impact, pour qu'on voie le vol.
+  const dt = bike.crashed > CRASH_TIME - 0.35 ? real * 0.4 : real
+  acc += dt
+  if (model.dying >= 0) { acc = 0; prev.set(bike.x, bike.y, bike.z) }
+  while (acc >= STEP) {
+    prev.set(bike.x, bike.y, bike.z)
+    const wasDown = bike.crashed > 0
+    bike.step(STEP, input)
+    acc -= STEP
+    if ((wasDown && bike.crashed <= 0) || teleported) { teleported = false; sync() } // déplacé d'un coup : pas d'interpolation
+  }
+  ghost.update(bike, dt)
+  const a = acc / STEP
+  pos.set(lerp(prev.x, bike.x, a), lerp(prev.y, bike.y, a) + bike.stepOffset, lerp(prev.z, bike.z, a))
+  model.update(bike, pos, input.forward, dt, chase.camera.position)
+  if (model.falling) pos.copy(model.focus)
+  chase.update(bike, pos, dt)
+  if (model.dying >= 0) {
+    setIris(1 - (model.dying - 1.95) / 0.36)
+    if (model.dying > DEATH) { goTo(0); pos.copy(prev); reopen = REOPEN }
+  } else if (reopen > 0 || !iris.hidden) setIris(1 - (reopen = Math.max(0, reopen - dt)) / REOPEN)
+  world.follow(pos)
+  world.tick((time += dt), dt, pos, chase.camera.position)
+  score.update(dt, bike.grounded)
+  setScore(score)
+  finds.update(bike)
+  sound.update(bike, input.forward, dt)
+  setSpeed(bike.grounded ? bike.speed : Math.hypot(bike.vx, bike.vz))
+
+  // L'aide se replie toute seule une fois qu'on roule.
+  ridden += Math.abs(bike.speed) * dt
+  if (helpOpen && ridden > 60) toggleHelp((helpOpen = false))
+}
+
+let last = performance.now()
+renderer.setAnimationLoop((now) => {
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000))
+  last = now
+  advance(dt)
+  portals.update(renderer, world.scene, pos, time, dt)
+  view.render(dt)
+})
+
+goTo(0)
+
+// Accès de debug, absent du build de production.
+if (import.meta.env.DEV) Object.assign(window, { game: { ghost, score, finds, sound, bike, model, chase, input, goTo, advance, renderer, world, render: () => view.render() } })

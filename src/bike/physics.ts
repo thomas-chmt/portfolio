@@ -1,0 +1,435 @@
+import type { Input } from '../input'
+import { clamp, damp, wrapAngle } from '../world/math'
+import { boosts, LOOP, loopPoint, pads, PORTALS } from '../world/layout'
+import { WATER } from '../world/terrain'
+import { BOUNDS, ceilingHeight, groundHeight, HEAD, hitsPost } from '../world/world'
+
+export const STEP = 1 / 120
+
+/** Tous les réglages de sensation de conduite sont ici. */
+export const TUNING = {
+  gravity: 13,
+  maxSpeed: 11,
+  sprintSpeed: 15.5,
+  /** Vitesse tenue au-delà de 88 km/h, tant qu'on pédale. */
+  timeSpeed: 27,
+  pedal: 7.5,
+  brake: 13,
+  drag: 0.008,
+  rolling: 0.35,
+  turn: 2.7,
+  hopMin: 3.4,
+  hopCharge: 2.8,
+  spinRate: 4.6,
+  flipRate: 6.4,
+  crashWall: 10,
+  crashImpact: 17,
+  /** Marche maximale (m) que la roue avale sans être bloquée. */
+  maxStep: 0.32,
+}
+
+const WHEEL = 0.58
+export const CRASH_TIME = 3
+
+export interface Landing { air: number; flip: number; spin: number }
+
+export class BikePhysics {
+  x = 0; y = 0; z = 0
+  yaw = 0; pitch = 0; lean = 0
+  /** Vitesse le long de la pente quand le vélo est au sol. */
+  speed = 0
+  vx = 0; vy = 0; vz = 0
+  grounded = true
+  airTime = 0
+  clearance = 0
+  preload = 0
+  steer = 0
+  /** Temps restant avant de repartir (0 = pas de chute). */
+  crashed = 0
+  crashInfo = { vx: 0, vy: 0, vz: 0, wall: false }
+  /** Décalages purement visuels, amortis à chaque pas. */
+  stepOffset = 0
+  revert = 0
+  compress = 0
+
+  onLand: (l: Landing) => void = () => {}
+  onCrash: () => void = () => {}
+  /** Trampoline, accélérateur, looping réussi. */
+  onEvent: (e: 'hop' | 'bounce' | 'boost' | 'loop' | 'portal' | 'splash') => void = () => {}
+
+  /** Angle dans le looping, ou -1 quand on n'y est pas. */
+  loop = -1
+  private loopX = 0
+  private boosting = false
+
+  private spinVel = 0
+  private flipVel = 0
+  private spin = 0
+  private flip = 0
+  private flipArmed = { forward: false, back: false }
+  private hopHeld = false
+  private safe = { x: 0, y: 0, z: 0, yaw: 0 }
+  private safeTimer = 0
+
+  spawn(x: number, z: number, yaw: number, y = Infinity) {
+    this.x = x; this.z = z; this.yaw = yaw
+    this.y = groundHeight(x, z, y)
+    this.pitch = this.slope()
+    this.lean = this.speed = this.vx = this.vy = this.vz = 0
+    this.airTime = this.preload = this.crashed = this.stepOffset = this.revert = this.compress = 0
+    this.spinVel = this.flipVel = this.spin = this.flip = 0
+    this.hopHeld = false
+    this.loop = -1
+    this.boosting = false
+    this.grounded = true
+    this.safe = { x, y: this.y, z, yaw }
+    this.safeTimer = 0
+  }
+
+  respawn() { this.spawn(this.safe.x, this.safe.z, this.safe.yaw, this.safe.y) }
+
+  /** Soufflé en l'air par une explosion : on garde son élan, à soi d'en faire une figure. */
+  launch(power: number) {
+    if (this.crashed > 0 || this.loop >= 0 || !this.grounded) return false
+    this.vx = Math.sin(this.yaw) * this.speed; this.vz = Math.cos(this.yaw) * this.speed; this.vy = power
+    this.y += 0.05; this.grounded = false; this.airTime = 0
+    this.spin = this.flip = 0
+    return true
+  }
+
+  /** Pente (radians) sous le vélo, en ignorant les bords francs. */
+  private slope(): number {
+    const sx = Math.sin(this.yaw) * WHEEL, sz = Math.cos(this.yaw) * WHEEL
+    const c = groundHeight(this.x, this.z, this.y)
+    let f = groundHeight(this.x + sx, this.z + sz, this.y) - c
+    let r = c - groundHeight(this.x - sx, this.z - sz, this.y)
+    const limit = WHEEL * 2.2
+    if (Math.abs(f) > limit && Math.abs(r) > limit) return 0
+    if (Math.abs(f) > limit) f = r
+    if (Math.abs(r) > limit) r = f
+    // À la lèvre d'un tremplin l'avant plonge d'un coup : on garde la pente de l'arrière.
+    if (f < -0.4 && r > 0.1) f = r
+    return Math.atan2(f + r, WHEEL * 2)
+  }
+
+  /** Le vélo s'arrête ici ; la chute elle-même est jouée par le ragdoll du modèle. */
+  private crash(wall = false) {
+    if (this.crashed > 0) return
+    this.crashed = CRASH_TIME
+    if (this.grounded) {
+      this.vx = Math.sin(this.yaw) * this.speed
+      this.vz = Math.cos(this.yaw) * this.speed
+    }
+    this.crashInfo = { vx: this.vx, vy: this.vy, vz: this.vz, wall }
+    this.vx = this.vy = this.vz = this.speed = 0
+    this.hopHeld = false
+    this.preload = 0
+    this.onCrash()
+  }
+
+  private blocked(x: number, z: number, dx: number, dz: number): boolean {
+    if (Math.abs(x + dx) > BOUNDS.x || z + dz < BOUNDS.z0 || z + dz > BOUNDS.z1) return true
+    // Marge de hauteur : on est arrêté juste avant que le passage devienne trop bas.
+    const h1 = groundHeight(x + dx, z + dz, this.y, HEAD + 0.15)
+    const h0 = Math.max(groundHeight(x, z, this.y), this.y)
+    return h1 - h0 > TUNING.maxStep || hitsPost(x + dx, this.y, z + dz)
+  }
+
+  /** Déplacement horizontal avec collision ; renvoie la direction réellement libre. */
+  private move(dx: number, dz: number): 'free' | 'slideX' | 'slideZ' | 'stopped' {
+    const dir = this.speed < 0 && this.grounded ? -1 : 1
+    const fx = Math.sin(this.yaw) * WHEEL * dir, fz = Math.cos(this.yaw) * WHEEL * dir
+    const hit = (ax: number, az: number) =>
+      this.blocked(this.x + fx, this.z + fz, ax, az) || this.blocked(this.x, this.z, ax, az)
+    if (!hit(dx, dz)) { this.x += dx; this.z += dz; return 'free' }
+    if (Math.abs(dx) > Math.abs(dz) && !hit(dx, 0)) { this.x += dx; return 'slideX' }
+    if (Math.abs(dz) >= Math.abs(dx) && !hit(0, dz)) { this.z += dz; return 'slideZ' }
+    return 'stopped'
+  }
+
+  step(dt: number, input: Input) {
+    this.stepOffset *= Math.exp(-16 * dt)
+    this.revert *= Math.exp(-9 * dt)
+    this.compress = damp(this.compress, 0, 7, dt)
+
+    if (this.crashed > 0) return this.stepCrashed(dt, input)
+
+    if (this.loop >= 0) return this.stepLoop(dt)
+
+    this.steer = damp(this.steer, (input.left ? 1 : 0) - (input.right ? 1 : 0), 9, dt)
+
+    // Bunny hop : on charge en maintenant, on saute en relâchant.
+    const canHop = this.grounded || (this.airTime < 0.2 && this.clearance < 0.4)
+    if (input.hop) {
+      this.hopHeld = true
+      this.preload = Math.min(1, this.preload + dt / 0.35)
+    } else if (this.hopHeld) {
+      this.hopHeld = false
+      if (canHop) {
+        this.takeOff(Math.max(0, this.vy) + TUNING.hopMin + TUNING.hopCharge * this.preload)
+        this.onEvent('hop')
+      }
+      this.preload = 0
+    }
+
+    if (this.grounded) this.stepGround(dt, input)
+    else this.stepAir(dt, input)
+  }
+
+  private takeOff(vy: number) {
+    if (this.grounded) {
+      // Une partie de la vitesse est déjà verticale si on décolle d'un tremplin.
+      const h = Math.sign(this.speed) * Math.sqrt(Math.max(0, this.speed ** 2 - Math.min(this.vy ** 2, this.speed ** 2 * 0.8)))
+      this.vx = Math.sin(this.yaw) * h
+      this.vz = Math.cos(this.yaw) * h
+      this.airTime = this.spin = this.flip = this.spinVel = this.flipVel = 0
+      this.flipArmed = { forward: false, back: false }
+    }
+    this.vy = vy
+    this.grounded = false
+  }
+
+  private stepGround(dt: number, input: Input) {
+    const T = TUNING
+    const slope = this.slope()
+    const flying = input.forward && this.speed * 3.6 >= 88
+    const max = flying ? T.timeSpeed : input.sprint ? T.sprintSpeed : T.maxSpeed
+
+    let acc = -T.gravity * Math.sin(slope)
+    if (input.forward && this.speed < max) acc += T.pedal * (1 - 0.75 * Math.max(0, this.speed / max)) * (input.sprint ? 1.25 : 1)
+    if (input.back) acc -= this.speed > 0.3 ? T.brake : this.speed > -2.5 ? 4 : 0
+    if (!flying) acc -= T.drag * this.speed * Math.abs(this.speed)
+    this.speed += acc * dt
+    const roll = (T.rolling + (!input.forward && !input.back && Math.abs(this.speed) < 0.6 ? 6 : 0)) * dt
+    this.speed = Math.abs(this.speed) < roll ? 0 : this.speed - Math.sign(this.speed) * roll
+
+    this.turn(dt)
+
+    // Près du bord du monde, le vélo tourne de lui-même vers le centre.
+    if (Math.abs(this.x) > BOUNDS.x - 7 || this.z < BOUNDS.z0 + 5 || this.z > BOUNDS.z1 - 7) {
+      const home = wrapAngle(Math.atan2(-this.x, -40 - this.z) - this.yaw)
+      if (Math.abs(home) > 0.9) this.yaw += Math.sign(home) * Math.min(4.5, 1 + Math.abs(this.speed) * 0.35) * dt
+    }
+
+    const oldGround = groundHeight(this.x, this.z, this.y), oldZ = this.z
+    const d = this.speed * Math.cos(slope) * dt
+    const result = this.move(Math.sin(this.yaw) * d, Math.cos(this.yaw) * d)
+    if (result !== 'free') this.hitWall(result, dt)
+    if (this.crashed > 0) return
+
+    const ground = groundHeight(this.x, this.z, this.y)
+    const rise = ground - oldGround
+    const expected = Math.abs(d) * 2.2 + 0.03
+    if (rise > expected) {
+      // Marche ou trottoir : la roue l'avale, en perdant un peu de vitesse.
+      this.stepOffset -= rise
+      this.compress = Math.min(1, this.compress + rise)
+      this.speed = Math.sign(this.speed) * Math.sqrt(Math.max(0.2, this.speed ** 2 - 2 * T.gravity * rise * 0.7))
+      this.vy = 0
+      this.y = ground
+    } else {
+      if (rise > -expected) this.vy = damp(this.vy, rise / dt, 30, dt)
+      const ballistic = this.y + this.vy * dt - 0.5 * T.gravity * dt * dt
+      if (ground < ballistic - 0.009) {
+        this.takeOff(this.vy)
+        this.y = ballistic
+      } else {
+        this.y = ground
+      }
+    }
+
+    this.clearance = this.y - ground
+    this.pitch += wrapAngle(slope - this.pitch) * (1 - Math.exp(-20 * dt))
+    if (this.grounded) this.specials(oldZ)
+
+    this.safeTimer += dt
+    if (this.safeTimer > 2 && this.grounded && Math.abs(slope) < 0.12) {
+      this.safeTimer = 0
+      this.safe = { x: this.x, y: this.y, z: this.z, yaw: this.yaw }
+    }
+  }
+
+  private specials(oldZ: number) {
+    // Portails : il faut rouler vers le mur.
+    if (this.y < 1 && this.z < PORTALS.z + 1.5 && this.z > PORTALS.z && this.speed > 0.5 && Math.cos(this.yaw) < -0.4) {
+      const gate = PORTALS.gates.find((g) => Math.abs(this.x - g.x) < 1.5)
+      if (gate) {
+        const v = Math.max(this.speed, 6)
+        this.spawn(gate.to.x, gate.to.z, gate.to.yaw)
+        this.speed = v
+        this.onEvent('portal')
+        return
+      }
+    }
+    if (oldZ < LOOP.z && this.z >= LOOP.z && this.y < 1 && Math.abs(this.x - LOOP.x) < LOOP.half && Math.abs(wrapAngle(this.yaw)) < 0.6 && this.speed > 5) {
+      this.loop = 0
+      this.loopX = this.x
+      return
+    }
+    for (const p of pads) {
+      if (Math.abs(p.y - this.y) < 1.5 && (p.x - this.x) ** 2 + (p.z - this.z) ** 2 < p.r * p.r) {
+        this.takeOff(p.power)
+        this.y += 0.05
+        this.compress = 1
+        this.onEvent('bounce')
+        return
+      }
+    }
+    const b = boosts.find((b) => Math.abs(b.y - this.y) < 1.5 && this.x > b.x0 && this.x < b.x1 && this.z > b.z0 && this.z < b.z1)
+    if (b && this.speed > 1) {
+      this.speed = Math.max(this.speed, Math.min(b.speed, this.speed + 0.35))
+      if (!this.boosting) this.onEvent('boost')
+    }
+    this.boosting = !!b
+  }
+
+  /** Dans le looping, le vélo suit le rail ; trop lent en haut, il décroche. */
+  private stepLoop(dt: number) {
+    this.speed -= TUNING.gravity * 0.55 * Math.sin(this.loop) * dt
+    this.loop += (this.speed / LOOP.r) * dt
+    const p = loopPoint(clamp(this.loop, 0, Math.PI * 2), this.loopX)
+    this.x = p.x; this.y = p.y; this.z = p.z
+    this.yaw = damp(this.yaw, 0, 12, dt)
+    this.pitch = this.loop
+    this.lean = this.steer = 0
+    if (this.loop >= Math.PI * 2) {
+      this.loop = -1
+      this.pitch = this.vy = 0
+      this.y = groundHeight(this.x, this.z, this.y)
+      this.onEvent('loop')
+    } else if (this.speed < 3 && this.loop > 0.9 && this.loop < 4.6) {
+      const v = Math.max(0, this.speed)
+      this.vx = 0
+      this.vz = v * Math.cos(this.loop)
+      this.vy = v * Math.sin(this.loop)
+      this.loop = -1
+      this.grounded = false
+      this.airTime = 0.5
+      this.spin = this.flip = this.spinVel = this.flipVel = 0
+      this.flipArmed = { forward: false, back: false }
+    } else if (this.loop < 0) this.loop = -1
+  }
+
+  private turn(dt: number) {
+    const v = this.grounded ? this.speed : Math.hypot(this.vx, this.vz)
+    const rate = (TUNING.turn * clamp(v / 2.5, -1, 1)) / (1 + Math.abs(v) * 0.075)
+    this.yaw += this.steer * rate * dt
+    this.lean = damp(this.lean, clamp((this.steer * rate * v) / TUNING.gravity, -0.75, 0.75), 9, dt)
+    return this.steer * rate * dt
+  }
+
+  private hitWall(result: 'slideX' | 'slideZ' | 'stopped', dt: number) {
+    const sx = Math.sin(this.yaw), sz = Math.cos(this.yaw)
+    const along = result === 'slideX' ? Math.abs(sx) : result === 'slideZ' ? Math.abs(sz) : 0
+    if (along > 0.72) {
+      // On frotte le mur : le guidon s'aligne dessus.
+      const sign = this.speed < 0 ? -1 : 1
+      const target = result === 'slideX' ? Math.atan2(sx, 0) : Math.atan2(0, sz)
+      this.yaw += wrapAngle(target - this.yaw) * (1 - Math.exp(-10 * dt))
+      this.speed -= sign * Math.min(Math.abs(this.speed), 5 * dt)
+      return
+    }
+    if (Math.abs(this.speed) > TUNING.crashWall) return this.crash(true)
+    this.speed *= -0.25
+    this.compress = 0.5
+  }
+
+  private stepAir(dt: number, input: Input) {
+    const T = TUNING
+    this.airTime += dt
+    this.vy -= T.gravity * dt
+    // Plafond : on bute dessous au lieu de le traverser.
+    const roof = ceilingHeight(this.x, this.z, this.y + HEAD - 0.1) - HEAD - 0.02
+    this.y += this.vy * dt
+    if (this.y > roof) { this.y = roof; this.vy = Math.min(0, this.vy) }
+
+    const nearGround = this.airTime < 0.25 && this.clearance < 0.35
+    if (nearGround) {
+      // Petits décollages (marches, bosses) : on garde le contrôle comme au sol.
+      const a = this.turn(dt)
+      const c = Math.cos(a), s = Math.sin(a)
+      ;[this.vx, this.vz] = [this.vx * c + this.vz * s, this.vz * c - this.vx * s]
+      this.pitch += wrapAngle(this.slope() - this.pitch) * (1 - Math.exp(-12 * dt))
+    } else {
+      this.spinVel = damp(this.spinVel, this.steer * T.spinRate, 7, dt)
+      this.yaw += this.spinVel * dt
+      this.spin += this.spinVel * dt
+      this.lean = damp(this.lean, this.steer * 0.35, 6, dt)
+
+      // Un flip demande un nouvel appui en l'air : pédaler en décollant ne fait pas basculer.
+      if (!input.forward) this.flipArmed.forward = true
+      if (!input.back) this.flipArmed.back = true
+      const flip = (input.back && this.flipArmed.back ? 1 : 0) - (input.forward && this.flipArmed.forward ? 1 : 0)
+      this.flipVel = damp(this.flipVel, flip * T.flipRate, flip ? 9 : 6, dt)
+      this.pitch += this.flipVel * dt
+      this.flip += this.flipVel * dt
+      if (!flip) {
+        const target = Math.atan2(this.vy, Math.hypot(this.vx, this.vz) + 5) * 0.8
+        this.pitch += wrapAngle(target - this.pitch) * (1 - Math.exp(-3 * dt))
+      }
+    }
+
+    // Tombé à l'eau : on se retrouve au sec, là où on était avant.
+    if (this.y < WATER - 0.5) {
+      this.respawn()
+      return this.onEvent('splash')
+    }
+    const vh = Math.hypot(this.vx, this.vz)
+    const result = this.move(this.vx * dt, this.vz * dt)
+    if (result !== 'free') {
+      if (vh > T.crashWall && result === 'stopped') return this.crash(true)
+      if (result !== 'slideX') this.vx *= result === 'stopped' ? -0.2 : 0
+      if (result !== 'slideZ') this.vz *= result === 'stopped' ? -0.2 : 0
+    }
+
+    const ground = groundHeight(this.x, this.z, this.y)
+    this.clearance = this.y - ground
+    if (this.y <= ground) this.land(ground)
+  }
+
+  private land(ground: number) {
+    const T = TUNING
+    const vh = Math.hypot(this.vx, this.vz)
+    let dot = vh > 0.1 ? (this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw)) / vh : 1
+    const real = this.airTime > 0.3
+
+    if (real && dot < 0 && vh > 1) {
+      // Atterrissage en fakie : le vélo se remet dans le sens de la marche.
+      this.yaw += Math.PI
+      this.revert -= Math.PI
+      this.pitch = -this.pitch
+      dot = -dot
+    }
+    const slope = this.slope()
+    const impact = vh * dot * Math.sin(slope) - this.vy * Math.cos(slope)
+    if (real) {
+      const badPitch = Math.abs(wrapAngle(this.pitch - slope)) > 1.15
+      const sideways = vh > 4 && Math.abs(dot) < 0.42
+      if (badPitch || sideways || impact > T.crashImpact) {
+        this.y = ground
+        return this.crash()
+      }
+    }
+
+    this.speed = vh * dot * Math.cos(slope) + this.vy * Math.sin(slope)
+    if (dot > 0) this.speed = Math.max(-2, this.speed)
+    this.stepOffset += this.y - ground
+    this.y = ground
+    this.vy = this.speed * Math.sin(slope)
+    this.grounded = true
+    this.clearance = 0
+    this.compress = clamp(Math.max(this.compress, impact / 11), 0, 1)
+    if (real) this.onLand({ air: this.airTime, flip: this.flip, spin: this.spin })
+    this.airTime = 0
+  }
+
+  private stepCrashed(dt: number, input: Input) {
+    this.crashed -= dt
+    // Espace pour repartir sans attendre la fin de la chute.
+    if (input.hop && this.crashed < CRASH_TIME - 0.7) this.crashed = 0
+    if (this.crashed <= 0) {
+      this.crashed = 0
+      this.respawn()
+    }
+  }
+}
