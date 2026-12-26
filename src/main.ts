@@ -15,6 +15,7 @@ import { GhostChase } from './world/chase'
 import { projectAt } from './world/projects'
 import { Discoveries, zones } from './world/zones'
 import { describe, openCard, popFinds, setFinds, showCard, showFinale, setScore, setSpeed, showPlace, showTrick, toggleHelp } from './hud'
+import { inGame } from './arcade'
 import { input, listen } from './input'
 import { NeonRenderer } from './render'
 import { spawns } from './world/layout'
@@ -126,7 +127,7 @@ listen((code) => {
   if (code === 'KeyE') openCard()
   if (code === 'KeyC') chase.toggleView()
   if (code === 'KeyH') toggleHelp((helpOpen = !helpOpen))
-})
+}, (on) => sound.pause(on))
 
 chase.attach(renderer.domElement)
 for (const t of ['keydown', 'pointerup']) addEventListener(t, () => sound.start())
@@ -139,6 +140,7 @@ function resize() {
   view.resize()
   chase.camera.aspect = innerWidth / innerHeight
   chase.camera.updateProjectionMatrix()
+  if (inGame()) view.render(0) // en pause : redessine l'image figée
 }
 addEventListener('resize', resize)
 resize()
@@ -186,6 +188,7 @@ let last = performance.now()
 renderer.setAnimationLoop((now) => {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000))
   last = now
+  if (inGame()) return
   advance(dt)
   portals.update(renderer, world.scene, pos, time, dt)
   view.render(dt)

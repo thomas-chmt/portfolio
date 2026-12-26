@@ -307,7 +307,7 @@ obstacle(SPOTS.busStop.x + 0.3, SPOTS.busStop.z + 1.8, 0.3, 1, 0.6)
 for (const dx of [-6, 0, 6]) obstacle(SPOTS.billboard.x + dx, SPOTS.billboard.z + 0.35, 0.25, 0.25, 9)
 
 /** Le petit cimetière des vieux projets, au sud du skatepark. */
-export const GRAVES = [-20, -14, -8].map((x) => ({ x, z: 90 }))
+export const GRAVES = [-17, -11].map((x) => ({ x, z: 90 }))
 for (const g of GRAVES) obstacle(g.x, g.z, 1.1, 0.25, 2.6)
 
 /** Obstacles ronds : troncs et lampadaires. */

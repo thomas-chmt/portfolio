@@ -30,6 +30,32 @@ function dockerPaint() {
   return new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 })
 }
 
+/** Même peinture passée pour les autres outils : un dessin dans un carré de -1 à 1, puis le nom. */
+function toolPaint(name: string, back: string, ink: string, draw: (c: CanvasRenderingContext2D) => void) {
+  const W = 1024, H = 222
+  const t = canvasTexture(W, H, (c) => {
+    c.fillStyle = back; c.fillRect(0, 0, W, H)
+    c.fillStyle = 'rgba(0,5,30,.32)'; for (let x = 0; x < W; x += 26) c.fillRect(x, 0, 9, H)
+    c.fillStyle = c.strokeStyle = ink
+    c.save(); c.translate(210, H / 2); c.scale(88, 88); draw(c); c.restore()
+    c.font = '700 176px "Chakra Petch", sans-serif'; c.textBaseline = 'middle'; c.fillText(name, 410, 108, 560)
+  })
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 })
+}
+/** Kafka : des nœuds reliés. Spark : une étoile qui file. */
+const kafkaPaint = () => toolPaint('kafka', '#2b2f3d', '#a9b0c4', (c) => {
+  const nodes = [[-0.25, 0, 0.26], [-0.25, -0.72, 0.18], [-0.25, 0.72, 0.18], [0.45, -0.38, 0.18], [0.45, 0.38, 0.18]]
+  c.lineWidth = 0.11
+  for (const [x, y] of nodes.slice(1)) { c.beginPath(); c.moveTo(-0.25, 0); c.lineTo(x, y); c.stroke() }
+  for (const [x, y, r] of nodes) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = '#2b2f3d'; c.fill(); c.stroke() }
+  c.fillStyle = '#a9b0c4'
+})
+const sparkPaint = () => toolPaint('spark', '#7a3a17', '#e0b08c', (c) => {
+  c.beginPath()
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 - 1.35, r = i % 2 ? 0.34 : 0.92; c.lineTo(Math.cos(a) * r, Math.sin(a) * r) }
+  c.closePath(); c.fill()
+})
+
 /** Le port : la mer, les grues, la grande roue, l'habillage du cargo, et ce qui vit dans la baie. */
 export function harbor(onRoar: () => void, onBlast: (x: number, z: number) => void) {
   const group = new THREE.Group(), fixed = new THREE.Group(), lines: Line[] = []
@@ -68,10 +94,14 @@ export function harbor(onRoar: () => void, onBlast: (x: number, z: number) => vo
 
   const docker = dockerPaint()
   /** Habille les deux grandes faces d'un conteneur de 12 m centré en (x, y, z). */
-  const brand = (x: number, y: number, z: number, parent: THREE.Object3D = fixed) => {
-    for (const s of [-1, 1]) add(new THREE.PlaneGeometry(11.9, 2.5), docker, x, y, z + s * 1.312, parent).rotation.y = s < 0 ? Math.PI : 0
+  const brand = (x: number, y: number, z: number, parent: THREE.Object3D = fixed, paint = docker) => {
+    for (const s of [-1, 1]) add(new THREE.PlaneGeometry(11.9, 2.5), paint, x, y, z + s * 1.312, parent).rotation.y = s < 0 ? Math.PI : 0
   }
-  crates.filter((b) => b.x1 - b.x0 === 12 && b.z1 - b.z0 < 3).forEach((b, i) => { if (i % 4 === 1) brand((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2) })
+  const tools = [null, docker, null, kafkaPaint(), null, docker, null, sparkPaint()]
+  crates.filter((b) => b.x1 - b.x0 === 12 && b.z1 - b.z0 < 3).forEach((b, i) => {
+    const paint = tools[i % 8]
+    if (paint) brand((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2, fixed, paint)
+  })
 
   // --- Conteneurs : tôle ondulée, portes au bout, un liseré par couleur
   {

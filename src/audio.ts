@@ -10,11 +10,12 @@ class Sound {
   private roll!: { gain: GainNode; filter: BiquadFilterNode }
   private wind!: { gain: GainNode; filter: BiquadFilterNode }
   private click = 0
+  private paused = false
   muted = load('muted', false)
 
   /** Les navigateurs n'autorisent le son qu'après un geste de l'utilisateur. */
   start() {
-    if (this.ctx) { if (this.ctx.state === 'suspended' && !document.hidden) void this.ctx.resume(); return }
+    if (this.ctx) { if (this.ctx.state === 'suspended' && !document.hidden && !this.paused) void this.ctx.resume(); return }
     const ctx = (this.ctx = new AudioContext())
     this.out = ctx.createGain()
     this.out.gain.value = this.muted ? 0 : 0.6
@@ -26,7 +27,13 @@ class Sound {
     this.roll = this.layer('lowpass', 300)
     this.wind = this.layer('bandpass', 700)
     this.ambience()
-    document.addEventListener('visibilitychange', () => void (document.hidden ? ctx.suspend() : ctx.resume()))
+    document.addEventListener('visibilitychange', () => void (document.hidden || this.paused ? ctx.suspend() : ctx.resume()))
+  }
+
+  /** Coupe le son du monde pendant qu'un jeu est ouvert. */
+  pause(on: boolean) {
+    this.paused = on
+    if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume())
   }
 
   /** Pluie continue et nappe grave, très bas dans le mixage. */

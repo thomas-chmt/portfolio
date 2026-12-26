@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SUS Ball</title>
+<link rel="stylesheet" href="../games.css">
+<style>
+  body { display: grid; place-content: center; justify-items: center; gap: 12px; overflow: hidden; user-select: none; -webkit-user-select: none; }
+  .court { position: relative; width: min(100vw, calc(100vh * 1.75)); aspect-ratio: 7 / 4; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #menu { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 12px; text-align: center; background: rgb(8 10 20 / .72); }
+  h1 { font: clamp(22px, 5vw, 52px)/1.1 Bungee, sans-serif; color: var(--sun); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  p { max-width: 52ch; }
+  #mute { position: absolute; top: 8px; left: 8px; min-height: 32px; padding: 0 10px; font-size: 14px; color: var(--paper); background: rgb(8 10 20 / .7); }
+  .touch #mute { top: -52px; min-height: 44px; }
+  #pads { display: none; width: 100vw; padding: 0 12px; justify-content: space-between; }
+  #pads button { min-width: 64px; min-height: 64px; padding: 0 12px; touch-action: none; }
+  .touch #pads { display: flex; } .touch .keys, .touch #two { display: none; }
+  .touch .court { width: min(100vw, calc((100vh - 90px) * 1.75)); }
+</style>
+</head>
+<body>
+<div class="court">
+  <canvas id="c" width="1400" height="800"></canvas>
+  <div id="menu">
+    <h1 id="title">SUS Ball</h1>
+    <p>First to 5. Jump, then shoot. Bump into your rival and press shoot to steal the ball.</p>
+    <p class="keys">Blue: <span id="k1">W A S D</span> &nbsp; Red: arrows &nbsp; (S or down to shoot)</p>
+    <div class="row"><button id="one">1 player</button><button id="two">2 players</button></div>
+  </div>
+  <button id="mute">Sound on</button>
+</div>
+<div id="pads">
+  <span><button data-k="left" aria-label="Left">&larr;</button> <button data-k="right" aria-label="Right">&rarr;</button></span>
+  <span><button data-k="grab">Shoot</button> <button data-k="up">Jump</button></span>
+</div>
+<script>
+// Port of main.py from github.com/thomas-chmt/SUS-Basket: same court, same numbers, same bounces.
+// Added here: a computer rival, so it can be played alone.
+const g = c.getContext('2d')
+const img = (src) => { const i = new Image(); i.src = src; return i }
+const court = img('court.jpg'), ballImg = img('ball.png')
+const skins = ['blue', 'red'].map((s) => [0, 1, 2, 3, 4].map((i) => img(`${s}${i}.png`)))
+const hit = (a, b) => a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1]
+const RIMS = [[200, 295, 10, 10], [1190, 295, 10, 10]], LEFT = [120, 320, 30, 10], RIGHT = [1260, 320, 30, 10]
+const player = (x) => ({ x, y: 400, home: x, frame: 0, jumping: false, jump: -12, has: false, points: 0, keys: {}, rect: null })
+let p1 = player(300), p2 = player(1000), ball = { h: 700, v: 200, vh: 0, vv: 0 }
+let running = false, solo = true, pause = 0, bot = {}
+const held = {}
+
+// The original sounds, played where main.py played them.
+const sounds = Object.fromEntries(['theme', 'goal', 'kill', 'victoire'].map((n) => [n, new Audio(n + '.mp3')]))
+const { theme } = sounds
+theme.loop = true; theme.volume = 0.25 // recorded much louder than the effects
+let muted = false, resume = false
+try { muted = localStorage.getItem('vtt-portfolio:muted') === 'true' } catch {}
+function play(name) {
+  const a = sounds[name]
+  if (name !== 'theme') a.currentTime = 0
+  a.play().catch(() => {}) // refused until the first click: start() tries again
+}
+function setMuted(on) {
+  muted = on
+  for (const n in sounds) sounds[n].muted = on
+  mute.textContent = on ? 'Sound off' : 'Sound on'
+  mute.setAttribute('aria-pressed', !on)
+}
+function reset() {
+  Object.assign(ball, { h: 700, v: 200, vh: 0, vv: 0 })
+  for (const p of [p1, p2]) Object.assign(p, { x: p.home, y: 400, jumping: false, jump: -12, has: false })
+  bot = { pace: 0.75 + Math.random() * 0.25, hold: 0, wait: 40 + Math.random() * 60 }
+}
+function goal(p) {
+  p.points++
+  if (p.points >= 5) {
+    running = false; draw()
+    title.textContent = solo ? (p === p1 ? 'You win!' : 'The computer wins!') : `Player ${p === p1 ? 'one' : 'two'} wins!`
+    menu.hidden = false; theme.pause(); play('victoire')
+  } else { pause = 60; play('goal') }
+}
+function think() {
+  const k = (p2.keys = {})
+  if (p2.has) {
+    bot.hold++
+    if (bot.hold < bot.wait) k.left = p2.x > 450
+    else { k.up = true; k.grab = p2.jumping && p2.jump > -3 }
+    return
+  }
+  bot.hold = 0
+  const dx = ball.h - 50 - p2.x
+  if (Math.random() < bot.pace) { k.left = dx < -12; k.right = dx > 12 }
+  k.grab = p1.has && Math.random() < 0.08
+}
+function move(p) {
+  const k = p.keys, walk = () => { if (p.x % 25 === 0) p.frame = p.frame % 4 + 1 }
+  if (k.right && p.x < 1200) { p.x += 5; walk() }
+  if (k.left && p.x > 100) { p.x -= 5; walk() }
+  if (k.up) p.jumping = true
+  if (p.jumping) {
+    p.jump++; p.y += p.jump ** 3 / 30
+    if (p.jump === 11) { p.jumping = false; p.jump = -12; p.y = 400 }
+  }
+  if (!k.up && !k.left && !k.right) p.frame = 0
+  if (hit(p.rect, ball.rect) && !p1.has && !p2.has) { p.has = true; ball.v = 500; ball.vv = 5 }
+  if (p.has) {
+    if (p.jumping) ball.v = p.y + 100
+    else if (ball.v < 500) { ball.v = 500; ball.vv = 5 }
+    ball.h = p.x + 50
+  }
+}
+function bounce() {
+  const b = ball, f = b.vh < 4 && b.vh > -4 ? 0.01 : 0.2
+  b.vv += 0.6
+  b.vh = b.vh > 0 ? Math.max(0, b.vh - f) : Math.min(0, b.vh + f)
+  if (b.h + b.vh < 100) { b.h = 100; b.vh *= -0.9 } else if (b.h + b.vh > 1300) { b.h = 1300; b.vh *= -0.9 } else b.h += b.vh
+  if (b.v + b.vv > 560) { b.v = 560; b.vv *= -0.9 } else b.v += b.vv
+  if (RIMS.some((r) => hit(b.rect, r))) {
+    b.vv = Math.floor(-b.vv / 1.2); b.vh = Math.floor(-b.vh / 1.2)
+    b.v += 3 * b.vv; b.h += 3 * b.vh
+  }
+  if (hit(b.rect, RIGHT)) goal(p1)
+  else if (hit(b.rect, LEFT)) goal(p2)
+}
+function shoot(p, side) {
+  if (!p.has || !p.keys.grab) return
+  ball.v -= 200; ball.h += 20 * side; ball.vv = -15
+  ball.vh = side > 0 ? Math.floor((1400 - p.x) / 52) + 2 : Math.floor(-p.x / 52) - 2
+  p.has = false
+}
+function steal(from, by) {
+  if (!from.has || !by.keys.grab) return
+  from.has = false; ball.v -= 200; ball.vv -= 10; play('kill')
+}
+function step() {
+  if (pause) { if (!--pause) reset(); return }
+  for (const p of [p1, p2]) p.rect = [p.x + 20, p.y + 20, 60, 160]
+  ball.rect = [ball.h - 30, ball.v - 16, 60, 60]
+  p1.keys = { up: held.KeyW, grab: held.KeyS, left: held.KeyA, right: held.KeyD }
+  const arrows = { up: held.ArrowUp, grab: held.ArrowDown, left: held.ArrowLeft, right: held.ArrowRight }
+  if (solo) { for (const k in arrows) p1.keys[k] ||= arrows[k]; think() } else p2.keys = arrows
+  bounce()
+  if (pause || !running) return
+  move(p1); move(p2); shoot(p1, 1); shoot(p2, -1)
+  if (hit(p1.rect, p2.rect)) { if (p2.has && p1.keys.grab) steal(p2, p1); else steal(p1, p2) }
+}
+function draw() {
+  g.drawImage(court, 0, 0, 1400, 800)
+  ;[p1, p2].forEach((p, i) => g.drawImage(skins[i][p.frame], p.x, p.y, p.frame ? 100 : 150, 200))
+  g.drawImage(ballImg, ball.h - 30, ball.v - 16, 60, 60)
+  g.fillStyle = '#ff3030'; g.textAlign = 'center'; g.textBaseline = 'middle'
+  g.font = '52px Bungee, sans-serif'; g.fillText(p1.points, 622, 48); g.fillText(p2.points, 777, 48)
+  g.font = '30px Bungee, sans-serif'; g.fillText('SUS', 700, 47)
+}
+function start(one) {
+  solo = one; p1.points = p2.points = 0; pause = 0; reset()
+  menu.hidden = true; running = true; sounds.victoire.pause(); theme.currentTime = 0; play('theme'); document.activeElement?.blur()
+}
+one.onclick = () => start(true)
+two.onclick = () => start(false)
+const USED = /^(Key[WASD]|Arrow\w+)$/
+addEventListener('keydown', (e) => { if (USED.test(e.code)) { held[e.code] = true; e.preventDefault() } })
+addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat) setMuted(!muted) })
+mute.onclick = () => { setMuted(!muted); mute.blur() }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { resume = !theme.paused; theme.pause() } else if (resume) play('theme')
+})
+setMuted(muted); play('theme') // the menu had the music too
+addEventListener('keyup', (e) => { held[e.code] = false })
+addEventListener('blur', () => { for (const k in held) held[k] = false })
+navigator.keyboard?.getLayoutMap?.().then((m) => { k1.textContent = ['KeyW', 'KeyA', 'KeyS', 'KeyD'].map((k) => (m.get(k) || k[3]).toUpperCase()).join(' ') }).catch(() => {})
+if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch')
+for (const b of document.querySelectorAll('[data-k]')) {
+  const code = { left: 'KeyA', right: 'KeyD', up: 'KeyW', grab: 'KeyS' }[b.dataset.k]
+  b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); held[code] = true }
+  b.onpointerup = b.onpointercancel = () => { held[code] = false }
+  b.oncontextmenu = (e) => e.preventDefault()
+}
+let last = performance.now(), acc = 0
+requestAnimationFrame(function loop(now) {
+  acc = Math.min(acc + now - last, 100); last = now
+  while (acc >= 1000 / 60) { acc -= 1000 / 60; if (running) step() }
+  draw(); requestAnimationFrame(loop)
+})
+</script>
+</body>
+</html>

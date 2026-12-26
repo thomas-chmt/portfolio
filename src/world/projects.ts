@@ -1,26 +1,41 @@
 import * as THREE from 'three'
 import { graves, projects, type Project } from '../projects'
 import { buildings as b, GRAVES, SPOTS } from './layout'
+import { drawIcon, type Icon } from './icons'
 import { glow, glowMat } from './neon'
 import { canvasTexture } from './texture'
 
 interface Screen { x: number; y: number; z: number; ry: number; w: number; h: number; /** Hauteur du sol devant l'écran. */ ground: number }
 const mid = (i: number): [number, number] => [(b[i].x0 + b[i].x1) / 2, (b[i].z0 + b[i].z1) / 2]
-const plaza = (i: number): Screen => ({ x: mid(i)[0], y: b[i].y + 3.6, z: b[i].z1 + 0.12, ry: 0, w: 12, h: 4.4, ground: 6 })
+const street = (i: number, y: number, w: number, h: number): Screen => ({ x: b[i].x0 - 0.12, y, z: mid(i)[1], ry: -Math.PI / 2, w, h, ground: 0 })
+const plaza = (i: number, x: number): Screen => ({ x, y: b[i].y + 3.6, z: b[i].z1 + 0.12, ry: 0, w: 11.6, h: 4.4, ground: 6 })
 const SCREENS: Screen[] = [
-  { x: SPOTS.billboard.x, y: 5.4, z: SPOTS.billboard.z + 0.03, ry: Math.PI, w: 16.4, h: 5.8, ground: 0 },
-  { x: b[0].x0 - 0.12, y: 4.6, z: mid(0)[1], ry: -Math.PI / 2, w: 14, h: 6.4, ground: 0 },
-  { x: b[4].x0 - 0.12, y: 4, z: mid(4)[1], ry: -Math.PI / 2, w: 10, h: 3.3, ground: 0 },
-  { x: b[3].x1 + 0.12, y: 4.4, z: mid(3)[1], ry: Math.PI / 2, w: 13, h: 5.6, ground: 0 },
-  plaza(8), plaza(9), plaza(10),
+  // Le studio : les projets sérieux, dans la première rue
+  street(0, 4.4, 14, 6.4), street(4, 3.4, 13, 5),
+  // Le port : la donnée, sur une pile de conteneurs
+  { x: 64.6, y: 2.7, z: 195.84, ry: Math.PI, w: 11.6, h: 4.6, ground: 0 },
+  // La salle d'arcade : deux immeubles voisins de la place
+  plaza(8, 55.9), plaza(8, 68.1), plaza(9, 88.7), plaza(9, 101.3),
+]
+/** Un panneau néon par quartier. */
+const SIGNS: { text: string; icon: Icon; color: string; x: number; y: number; z: number; ry: number; w: number; h: number }[] = [
+  { text: 'STUDIO', icon: 'bolt', color: '#b45cff', x: b[0].x0 - 0.12, y: 9.3, z: mid(0)[1], ry: -Math.PI / 2, w: 10, h: 2 },
+  { text: 'DATA DOCK', icon: 'fish', color: '#19e0ff', x: 64.6, y: 6.5, z: 195.84, ry: Math.PI, w: 11.6, h: 2 },
+  { text: 'ARCADE', icon: 'joystick', color: '#ff2e74', x: 62, y: 14.6, z: b[8].z1 + 0.14, ry: 0, w: 17, h: 3.4 },
+  { text: 'ARCADE', icon: 'joystick', color: '#f4e52e', x: 95, y: 14.6, z: b[9].z1 + 0.14, ry: 0, w: 17, h: 3.4 },
 ]
 const areas = [
-  ...SCREENS.map((s, i) => ({ project: projects[i], x: s.x + Math.sin(s.ry) * 8, z: s.z + Math.cos(s.ry) * 8, y: s.ground, r: 10, screen: s as Screen | null })),
+  ...SCREENS.map((s, i) => ({ project: projects[i], x: s.x + Math.sin(s.ry) * 8, z: s.z + Math.cos(s.ry) * 8, y: s.ground, r: 9, screen: s as Screen | null })),
   ...GRAVES.map((g, i) => ({ project: graves[i] as Project, x: g.x, z: g.z - 2, y: 0, r: 2.9, screen: null })),
 ]
 /** Le projet devant lequel se trouve le vélo, et son écran si c'en est un. */
 export function projectAt(x: number, y: number, z: number) {
-  return areas.find((a) => Math.hypot(x - a.x, z - a.z) < a.r && y > a.y - 1.5 && y < a.y + 5) ?? null
+  let best: (typeof areas)[number] | null = null, near = Infinity
+  for (const a of areas) {
+    const d = Math.hypot(x - a.x, z - a.z)
+    if (d < a.r && d < near && y > a.y - 1.5 && y < a.y + 5) { best = a; near = d }
+  }
+  return best
 }
 
 type C = CanvasRenderingContext2D
@@ -79,14 +94,48 @@ export function projectScreens() {
     group.add(o)
   })
 
-  // Le cimetière : trois stèles, un liseré et une lueur chacune
+  for (const g of SIGNS) {
+    const W = Math.round(g.w * 60), H = Math.round(g.h * 60)
+    const face = canvasTexture(W, H, (c) => {
+      c.fillStyle = '#080a14'; c.fillRect(0, 0, W, H)
+      c.strokeStyle = c.fillStyle = g.color; c.lineWidth = 7; c.strokeRect(5, 5, W - 10, H - 10)
+      drawIcon(c, g.icon, H * 0.62, H / 2, H * 0.3, g.color)
+      c.textBaseline = 'middle'; fit(c, g.text, bungee, H * 0.56, W - H * 1.45); c.fillText(g.text, H * 1.12, H * 0.53)
+    })
+    const o = new THREE.Mesh(new THREE.PlaneGeometry(g.w, g.h), new THREE.MeshBasicMaterial({ map: face, color: new THREE.Color(1.5, 1.5, 1.5), side: THREE.DoubleSide }))
+    o.position.set(g.x, g.y, g.z); o.rotation.y = g.ry
+    group.add(o)
+  }
+
+  // Le grand panneau du skatepark indique les trois quartiers. Face au sud : l'est est à gauche.
+  {
+    const w = 16.4, h = 5.8, W = 1180, H = 418
+    const map = canvasTexture(W, H, (c) => {
+      c.fillStyle = '#080a14'; c.fillRect(0, 0, W, H)
+      const rows: [string, Icon, string, number][] = [['DATA DOCK', 'fish', '#19e0ff', -Math.PI / 4], ['STUDIO', 'bolt', '#b45cff', -Math.PI / 2], ['ARCADE', 'joystick', '#ff2e74', (-Math.PI * 3) / 4]]
+      c.textBaseline = 'middle'
+      rows.forEach(([text, icon, color, turn], i) => {
+        const y = 78 + i * 131
+        c.save(); c.translate(130, y); c.rotate(turn); c.strokeStyle = color; c.lineWidth = 15; c.lineCap = c.lineJoin = 'round'
+        c.beginPath(); c.moveTo(0, 42); c.lineTo(0, -42); c.moveTo(-32, -10); c.lineTo(0, -42); c.lineTo(32, -10); c.stroke(); c.restore()
+        drawIcon(c, icon, 300, y, 44, color)
+        c.fillStyle = color; c.font = bungee(88); c.fillText(text, 400, y + 4)
+      })
+      c.strokeStyle = '#d8f7ff'; c.lineWidth = 8; c.strokeRect(4, 4, W - 8, H - 8)
+    })
+    const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, color: new THREE.Color(1.3, 1.3, 1.3) }))
+    o.position.set(SPOTS.billboard.x, 5.4, SPOTS.billboard.z + 0.03); o.rotation.y = Math.PI
+    group.add(o)
+  }
+
+  // Le cimetière : deux stèles, un liseré et une lueur chacune
   const stone = new THREE.MeshStandardMaterial({ color: 0x2b2f4a, roughness: 0.85 })
   const shape = new THREE.Shape().moveTo(-1.1, 0).lineTo(-1.1, 1.6).absarc(0, 1.6, 1.1, Math.PI, 0, true).lineTo(1.1, 0).closePath()
   const slab = new THREE.ExtrudeGeometry(shape, { depth: 0.36, bevelEnabled: false, curveSegments: 20 }).translate(0, 0, -0.18)
   const rim = new THREE.CatmullRomCurve3(shape.getPoints(20).slice(0, -1).map((q) => new THREE.Vector3(q.x, q.y, 0.2)), false, 'catmullrom', 0.01)
   GRAVES.forEach((g, i) => {
     const p = graves[i], o = new THREE.Group()
-    o.position.set(g.x, 0, g.z); o.rotation.set(0, Math.PI, [0.05, -0.04, 0.03][i]); group.add(o)
+    o.position.set(g.x, 0, g.z); o.rotation.set(0, Math.PI, [0.05, -0.04][i]); group.add(o)
     const s = new THREE.Mesh(slab, stone); s.castShadow = s.receiveShadow = true
     const tex: THREE.CanvasTexture = canvasTexture(400, 480, (c) => {
       c.textAlign = 'center'; art(p, c, 200, 150, 78, () => { tex.needsUpdate = true })

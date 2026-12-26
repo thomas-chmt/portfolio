@@ -1,4 +1,5 @@
 import type { Landing } from './bike/physics'
+import { openGame } from './arcade'
 import type { Project } from './projects'
 import type { Score } from './score'
 
@@ -31,7 +32,7 @@ export const showTrick = (text: string) => pop(trickEl, text)
 export const showPlace = (text: string) => pop(placeEl, text)
 export const showFinale = (text: string) => pop($('finale'), text)
 export const popFinds = (n: number, total: number) => pop(findsEl, `${n}/${total}`)
-const cardEl = $('card'), linkEl = $('card-link') as HTMLAnchorElement
+const cardEl = $('card'), actionsEl = $('card-actions')
 /** Fiche du projet devant lequel on se trouve. */
 export function showCard(p: Project | null) {
   cardEl.hidden = !p
@@ -39,10 +40,20 @@ export function showCard(p: Project | null) {
   cardEl.style.setProperty('--accent', p.accent)
   $('card-name').textContent = p.name
   $('card-text').textContent = p.text
-  linkEl.hidden = !p.link
-  if (p.link) { linkEl.href = p.link.url; linkEl.lastElementChild!.textContent = p.link.label }
+  const actions: HTMLElement[] = (p.links ?? []).map(({ url, label }) => {
+    const a = document.createElement('a')
+    a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = label
+    return a
+  })
+  if (p.play) {
+    const b = document.createElement('button')
+    b.type = 'button'; b.textContent = p.play.label; b.onclick = () => openGame(p)
+    actions.unshift(b)
+  }
+  if (actions[0]) { const k = document.createElement('kbd'); k.textContent = 'E'; actions[0].prepend(k) }
+  actionsEl.replaceChildren(...actions)
 }
-export const openCard = () => { if (!cardEl.hidden && !linkEl.hidden) linkEl.click() }
+export const openCard = () => { if (!cardEl.hidden) (actionsEl.firstElementChild as HTMLElement | null)?.click() }
 export const toggleHelp = (open?: boolean) => helpEl.classList.toggle('closed', open === undefined ? undefined : !open)
 
 const comboEl = $('combo'), pointsEl = $('points'), multEl = $('mult'), barEl = $('bar'), findsEl = $('finds')

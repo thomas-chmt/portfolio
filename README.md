@@ -15,8 +15,9 @@ npm run build
 - `src/world/easter.ts` et `crazy.ts` : clins d'œil et modules délirants.
 - `src/world/infra.ts` : pont, tunnel, méga rampe. `icons.ts` : les pictogrammes des enseignes.
 - `src/world/harbor.ts` : le port (mer, grues, cargo, grande roue, kaiju).
-- `src/projects.ts` : les projets (nom, texte, lien, dessin). `src/world/projects.ts` : leurs écrans, le cimetière et les zones d'approche.
-- `public/games/flappy/` : Flappy Bird in a header, jouable depuis la map.
+- `src/projects.ts` : les projets (nom, texte, lien, dessin). `src/world/projects.ts` : leurs écrans par quartier (studio, port, arcade), les panneaux, le cimetière et les zones d'approche.
+- `src/arcade.ts` : ouvre un jeu par-dessus la map et met le monde en pause.
+- `public/games/` : les pages jouables (Flappy Bird, SUS Ball, Puissance 4, Snake, données de Brand-Markets). Les piques de Flappy sont dans `flappy/troll.js`.
 - `src/world/holograms.ts` : baleine, dragon, méduses et VTT géants.
 - `src/world/merge.ts` : regroupe le décor fixe pour limiter les appels de rendu.
 - `src/world/giants.ts` : le ver, l'œil et le singe.

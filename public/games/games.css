@@ -1,0 +1,10 @@
+@font-face { font-family: Bungee; src: url(fonts/bungee-latin-400-normal.woff2); font-display: swap; }
+@font-face { font-family: 'Chakra Petch'; src: url(fonts/chakra-petch-latin-600-normal.woff2); font-weight: 400 700; font-display: swap; }
+:root { --ink: #080a14; --paper: #d8f7ff; --dim: #9db8c6; --hot: #ff2e74; --sun: #f4e52e; --cyan: #19e0ff; --line: #26304d; color-scheme: dark; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body { background: var(--ink); color: var(--paper); font: 600 16px/1.4 'Chakra Petch', sans-serif; -webkit-tap-highlight-color: transparent; }
+button { font: inherit; color: var(--paper); background: #131a30; border: 2px solid var(--cyan); min-height: 44px; padding: 0 18px; cursor: pointer; }
+button:hover, button[aria-pressed=true] { background: var(--cyan); color: var(--ink); }
+:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+[hidden] { display: none !important; }

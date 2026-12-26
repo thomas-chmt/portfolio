@@ -126,6 +126,7 @@ function checkCollision() {
 let over = false;
 function gameOver() {
     stopPipeGeneration();
+    showGameOver();
     setTimeout(() => { over = true; }, 400);
 }
 
@@ -133,6 +134,7 @@ function gameOver() {
 function gameLoop(currentTime) {
     if (updateBirdPosition(currentTime)==false) {
         movePipes(currentTime);
+        countPipes(); // portfolio: score and comments, see troll.js
         // Request next frame
         if (checkCollision()==false) {
             requestAnimationFrame(gameLoop);
@@ -151,8 +153,14 @@ window.onload = function() {
     birdRotation = 0; 
 
     // event listener for click on the header; triggers the flap function
-    document.querySelector('header').addEventListener('click', function() {
+    const press = function() {
         if (over) return location.reload();
-        flapBird();
+        if (!crashed) flapBird();
+    };
+    document.querySelector('header').addEventListener('click', press);
+    document.addEventListener('keydown', function(e) {
+        if (e.code !== 'Space' && e.code !== 'ArrowUp') return;
+        e.preventDefault();
+        if (!e.repeat) press();
     });
 };

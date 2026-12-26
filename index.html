@@ -21,7 +21,7 @@
         <dt>In the air</dt><dd><kbd data-key="KeyA">A</kbd><kbd>D</kbd> spin, <kbd>S</kbd> backflip, <kbd data-key="KeyW">W</kbd> frontflip</dd>
         <dt><kbd>0</kbd> to <kbd>9</kbd></dt><dd>Teleport (<kbd>6</kbd> bridge and roofs, <kbd>8</kbd> tunnel, <kbd>9</kbd> 88 km/h, <kbd>0</kbd> harbour)</dd>
         <dt>Mouse</dt><dd>Drag to look around, scroll to zoom</dd>
-        <dt><kbd>E</kbd></dt><dd>Open the project on screen</dd>
+        <dt><kbd>E</kbd></dt><dd>Play or open the project on screen</dd>
         <dt><kbd>C</kbd></dt><dd>High or close camera</dd>
         <dt><kbd>R</kbd> <kbd>M</kbd></dt><dd>Reset the bike, mute the sound</dd>
       </dl>
@@ -42,8 +42,12 @@
     <section id="card" class="card" aria-live="polite" hidden>
       <h2 id="card-name"></h2>
       <p id="card-text"></p>
-      <a id="card-link" target="_blank" rel="noopener"><kbd>E</kbd> <span></span></a>
+      <div id="card-actions" class="actions"></div>
     </section>
+    <dialog id="arcade" class="arcade" aria-labelledby="arcade-name">
+      <header><h2 id="arcade-name"></h2><button id="arcade-close" type="button"><kbd>Esc</kbd> Back to the ride</button></header>
+      <iframe id="arcade-frame" title=""></iframe>
+    </dialog>
     <div id="iris" hidden></div>
 </body>
 </html>

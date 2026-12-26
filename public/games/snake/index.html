@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snake</title>
+<link rel="stylesheet" href="../games.css">
+<style>
+  body { display: grid; place-content: center; overflow: hidden; touch-action: none; }
+  /* The look of a Tkinter window, on purpose */
+  .tk { background: #f0f0f0; color: #000; font: 14px/1.4 'Segoe UI', Arial, sans-serif; }
+  .bar { padding: 5px 10px; background: #fff; }
+  .score { padding: 3px 10px; }
+  output { display: inline-block; min-width: 130px; padding: 0 4px; background: #fff; border: 1px solid #7a7a7a; }
+  canvas { display: block; width: min(100vw, calc((100vh - 70px) * 1000 / 675)); }
+</style>
+</head>
+<body>
+<div class="tk">
+  <div class="bar">tk</div>
+  <div class="score">Score: <output id="out">0</output></div>
+  <canvas id="c" width="1000" height="675"></canvas>
+</div>
+<script>
+// The 2020 game rebuilt: same window, same colours. The original moved 5 pixels per key press and its score stayed at 0.
+const g = c.getContext('2d'), S = 25, W = 40, H = 27
+let snake, dir, queue, fruit, score, state = 'ready'
+const at = (x, y) => snake.some((s) => s[0] === x && s[1] === y)
+function place() { do fruit = [1 + Math.floor(Math.random() * (W - 2)), 1 + Math.floor(Math.random() * (H - 2))]; while (at(...fruit)) }
+function reset() { snake = [[6, 13], [5, 13], [4, 13]]; dir = [1, 0]; queue = []; score = 0; out.textContent = 0; place() }
+function dot(x, y, r, color) { g.fillStyle = color; g.beginPath(); g.arc(x * S + S / 2, y * S + S / 2, r, 0, 7); g.fill(); g.strokeStyle = '#000'; g.lineWidth = 1; g.stroke() }
+function draw() {
+  g.fillStyle = '#bebebe'; g.fillRect(0, 0, 1000, 675)
+  dot(...fruit, 13, 'red')
+  for (let i = snake.length - 1; i > 0; i--) dot(...snake[i], 15, 'cyan')
+  dot(...snake[0], 15, 'black')
+  if (state === 'play') return
+  g.fillStyle = '#000'; g.textAlign = 'center'
+  g.font = '44px "Segoe UI", Arial, sans-serif'; g.fillText(state === 'over' ? 'Game over' : 'Snake', 500, 230)
+  g.font = '26px "Segoe UI", Arial, sans-serif'; g.fillText('Press an arrow key or swipe to ' + (state === 'over' ? 'play again' : 'start'), 500, 280)
+}
+let deadAt = 0
+function turn(d) {
+  if (state !== 'play') { if (performance.now() - deadAt < 500) return; reset(); state = 'play'; if (d[0] === -1) return }
+  const l = queue.at(-1) ?? dir
+  if (l[0] !== -d[0] || l[1] !== -d[1]) queue.push(d)
+}
+function step() {
+  if (state !== 'play') return
+  dir = queue.shift() ?? dir
+  const x = snake[0][0] + dir[0], y = snake[0][1] + dir[1], eat = x === fruit[0] && y === fruit[1]
+  if (!eat) snake.pop()
+  if (x < 0 || y < 0 || x >= W || y >= H || at(x, y)) { state = 'over'; deadAt = performance.now() }
+  else { snake.unshift([x, y]); if (eat) { out.textContent = ++score; place() } }
+  draw()
+}
+const KEYS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] }
+addEventListener('keydown', (e) => { const d = KEYS[e.code]; if (d) { e.preventDefault(); if (!e.repeat) turn(d) } })
+let from
+addEventListener('pointerdown', (e) => { from = [e.clientX, e.clientY] })
+addEventListener('pointermove', (e) => {
+  if (!from) return
+  const x = e.clientX - from[0], y = e.clientY - from[1]
+  if (Math.hypot(x, y) < 24) return
+  turn(Math.abs(x) > Math.abs(y) ? [Math.sign(x), 0] : [0, Math.sign(y)]); from = [e.clientX, e.clientY]
+})
+addEventListener('pointerup', () => { from = null })
+reset(); draw(); setInterval(step, 95)
+</script>
+</body>
+</html>
