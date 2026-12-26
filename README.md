@@ -1,5 +1,7 @@
 # VTT Portfolio
 
+**[Jouer en ligne](https://thomas-chmt.github.io/vtt-portfolio/)**
+
 Une map 3D à parcourir en VTT, dans le navigateur (Three.js + TypeScript, sans moteur physique externe).
 
 ```
