@@ -18,7 +18,7 @@ npm run build
 - `src/world/holograms.ts` : baleine, dragon, méduses et VTT géants.
 - `src/world/merge.ts` : regroupe le décor fixe pour limiter les appels de rendu.
 - `src/world/giants.ts` : le ver, l'œil et le singe.
-- `src/world/ghost.ts` : le spectre (capuche, visage, griffes).
+- `src/world/ghost.ts` : le fantôme d'arcade (dôme, yeux, bas en vagues).
 - `src/world/chase.ts` et `src/bike/muncher.ts` : la poursuite du fantôme dans le tunnel.
 - `src/bike/car.ts` : la voiture au-delà de 88 km/h.
 - `src/world/neon.ts` : l'ambiance cyberpunk (palette, tubes néon, skyline, trafic, pluie, carpe hologramme, écrans).
