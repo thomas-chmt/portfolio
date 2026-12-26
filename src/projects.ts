@@ -1,5 +1,6 @@
 import ball from './assets/projects/sus-ball.png'
 import blue from './assets/projects/sus-blue.png'
+import eco from './assets/projects/eco-pick.png'
 import flappy from './assets/projects/flappy.png'
 import peeky from './assets/projects/peeky.png'
 import picchu from './assets/projects/picchu.png'
@@ -24,16 +25,22 @@ export interface Project {
   draw?: (c: C) => void
 }
 const repo = (name: string): Link => ({ url: `https://github.com/thomas-chmt/${name}`, label: 'See the code' })
+/** Le code des projets enterrés est dans le dossier `graveyard/` de ce dépôt. */
+const grave = (folder: string): Link => repo(`vtt-portfolio/tree/main/graveyard/${folder}`)
 // Sur un téléphone, la bonne boutique passe en premier.
 const site: Link = { url: 'https://peeky-app.com/', label: 'Visit the site' }
 const android: Link = { url: 'https://play.google.com/store/apps/details?id=com.peeky.Peeky', label: 'Google Play' }
 const iphone: Link = { url: 'https://apps.apple.com/app/id6803189689', label: 'App Store' }
 const peekyLinks = /Android/i.test(navigator.userAgent) ? [android, site] : /iPhone|iPad/i.test(navigator.userAgent) ? [iphone, site] : [site, android, iphone]
 
+const die = (c: C) => { c.strokeStyle = c.fillStyle = '#ff2e74'; c.lineWidth = 0.14; c.lineJoin = 'round'; c.strokeRect(-0.65, -0.65, 1.3, 1.3); for (const [x, y] of [[-0.32, -0.32], [0.32, -0.32], [0, 0], [-0.32, 0.32], [0.32, 0.32]]) { c.beginPath(); c.arc(x, y, 0.13, 0, 7); c.fill() } }
+
 /** Dans l'ordre des écrans de world/projects.ts : le studio, le port, puis la salle d'arcade. */
 export const projects: Project[] = [
   { name: 'Peeky', tag: 'Go out. Meet. Repeat.', text: 'Find plans and people around you, and meet for real. Free on Android and iPhone.', accent: '#b45cff', links: peekyLinks, images: [[peeky, 0, 0, 1.9]] },
   { name: 'Picchu', tag: 'Life around you', text: 'A social network where posts are pinned to a map. The idea that later became Peeky.', accent: '#1fd07a', links: [{ url: 'https://thomas-chmt.github.io/Picchu-Web/html/login.html', label: 'Open the web app' }, repo('Picchu-Web')], images: [[picchu, 0, 0, 1.8]] },
+  { name: 'Eco-pick', tag: 'Green click and collect', text: 'A web shop for eco-friendly products, built as a team with Firebase and plain JavaScript.', accent: '#7ae06e', play: { page: 'eco-pick', label: 'Open the shop' }, images: [[eco, 0, 0, 1.9]] },
+  { name: 'Board Game Rental', tag: 'Pick a game, rent it', text: 'A website to rent board games, built by a team of three with Node and MySQL.', accent: '#ff2e74', play: { page: 'board-game-rental', label: 'Rent a game' }, links: [repo('Board-Game-Rental')], draw: die },
   {
     name: 'Brand-Markets', tag: 'Opinion vs the stock market', text: 'Compares what people say about a brand with its stock price. Kafka, Spark and Streamlit.', accent: '#19e0ff', play: { page: 'brand-markets', label: 'Explore the data' }, links: [repo('brand-markets-fusion')],
     draw(c) {
@@ -62,14 +69,69 @@ export const projects: Project[] = [
   },
 ]
 
-/** Les tombes : vieux projets abandonnés ou dépassés. */
+/** Les tombes : vieux projets abandonnés. */
 export const graves: (Project & { year: string })[] = [
   {
-    name: 'Skymath', year: '2023', tag: '', text: 'A plane, some clouds, times tables. Never finished: the plane never took off.', accent: '#19e0ff',
+    name: 'Skymath', year: '2023', tag: '', text: 'A plane, some clouds, times tables. Never finished: the plane never took off.', accent: '#19e0ff', links: [grave('skymath')],
     draw(c) { c.strokeStyle = '#19e0ff'; c.lineWidth = 0.24; c.lineCap = 'round'; c.beginPath(); c.moveTo(-0.5, -0.5); c.lineTo(0.5, 0.5); c.moveTo(0.5, -0.5); c.lineTo(-0.5, 0.5); c.stroke() },
   },
   {
-    name: 'Board Game Rental', year: '2025', tag: '', text: 'A website to rent board games, with Node and MySQL.', accent: '#ff2e74', links: [repo('Board-Game-Rental')],
-    draw(c) { c.strokeStyle = c.fillStyle = '#ff2e74'; c.lineWidth = 0.14; c.lineJoin = 'round'; c.strokeRect(-0.65, -0.65, 1.3, 1.3); for (const [x, y] of [[-0.32, -0.32], [0.32, -0.32], [0, 0], [-0.32, 0.32], [0.32, 0.32]]) { c.beginPath(); c.arc(x, y, 0.13, 0, 7); c.fill() } },
+    name: 'micro:bit Snake', year: '2020-21', tag: '', text: "Snake on 25 LEDs, steered with a single button. Version three forgot to code 'up'.", accent: '#ff4d5e', links: [grave('microbit-snake')],
+    draw(c) {
+      // L'écran 5x5 : le serpent, le fruit et les LED éteintes
+      const lit = ['1,3', '2,3', '2,2', '2,1', '3,1']
+      for (let x = 0; x < 5; x++) for (let y = 0; y < 5; y++) {
+        c.fillStyle = x === 4 && y === 3 ? '#ffe14d' : lit.includes(`${x},${y}`) ? '#ff4d5e' : '#4a2438'
+        c.fillRect(-0.88 + x * 0.38, -0.88 + y * 0.38, 0.24, 0.24)
+      }
+    },
+  },
+  {
+    name: 'Fruit Sorter', year: '2020-21', tag: '', text: 'Nine oranges, eight grapefruits, one classifier. It crashes before it looks at the first fruit.', accent: '#ff9a3d', links: [grave('fruit-sorter')],
+    draw(c) {
+      // Une petite orange et un gros pamplemousse coupés en deux
+      for (const [x, y, r, color] of [[-0.5, 0.3, 0.38, '#ff9a3d'], [0.32, -0.1, 0.56, '#ff6b8f']] as const) {
+        c.strokeStyle = color; c.lineWidth = 0.1; c.lineCap = 'round'
+        c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke()
+        c.lineWidth = 0.06; c.beginPath()
+        for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + 0.3; c.moveTo(x, y); c.lineTo(x + Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7) }
+        c.stroke()
+      }
+    },
+  },
+  {
+    name: 'Hangman', year: '2021-22', tag: '', text: 'No word, no letters, no guesses. Press Enter nine times and you are hanged.', accent: '#5aa2ff',
+    draw(c) {
+      c.lineCap = c.lineJoin = 'round'; c.lineWidth = 0.13; c.strokeStyle = '#5aa2ff'
+      c.beginPath(); c.moveTo(-0.85, 0.85); c.lineTo(-0.05, 0.85); c.moveTo(-0.45, 0.85); c.lineTo(-0.45, -0.85); c.lineTo(0.35, -0.85); c.lineTo(0.35, -0.62); c.stroke()
+      c.fillStyle = c.strokeStyle = '#ff4d5e'; c.beginPath(); c.arc(0.35, -0.42, 0.2, 0, 7); c.fill()
+      c.lineWidth = 0.1; c.beginPath(); c.moveTo(0.35, -0.22); c.lineTo(0.35, 0.3); c.moveTo(0.05, 0); c.lineTo(0.65, 0); c.moveTo(0.1, 0.65); c.lineTo(0.35, 0.3); c.lineTo(0.6, 0.65); c.stroke()
+    },
+  },
+  {
+    name: 'Secret Text', year: '2020-21', tag: '', text: 'Swaps every letter for a symbol: A is /, B is 5. The NSA was not worried.', accent: '#4dffb0', links: [grave('secret-text')],
+    draw(c) {
+      c.strokeStyle = '#4dffb0'; c.lineWidth = 0.15; c.beginPath(); c.arc(0, -0.25, 0.42, Math.PI, 0); c.lineTo(0.42, 0); c.moveTo(-0.42, -0.25); c.lineTo(-0.42, 0); c.stroke()
+      c.fillStyle = '#4dffb0'; c.fillRect(-0.68, -0.02, 1.36, 0.92)
+      c.strokeStyle = '#10132a'; c.lineCap = 'round'; c.beginPath(); c.moveTo(-0.16, 0.68); c.lineTo(0.16, 0.2); c.stroke()
+    },
+  },
+  {
+    name: 'Krunker Hacks', year: '2019', tag: '', text: 'Hacking this game is how I fell into computer science. A big thank you to them!', accent: '#ffd23d',
+    draw(c) {
+      // Un viseur
+      c.strokeStyle = '#ffd23d'; c.lineWidth = 0.13; c.lineCap = 'round'; c.beginPath(); c.arc(0, 0, 0.6, 0, 7)
+      for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.moveTo(x * 0.36, y * 0.36); c.lineTo(x * 0.9, y * 0.9) }
+      c.stroke(); c.fillStyle = '#ff4d5e'; c.beginPath(); c.arc(0, 0, 0.1, 0, 7); c.fill()
+    },
+  },
+  {
+    name: 'Krunker Maps', year: '2020', tag: '', text: 'Maps I built for Krunker. Nobody but me ever played them.', accent: '#c07bff', links: [grave('krunker-maps')],
+    draw(c) {
+      // Un cube de l'éditeur de maps
+      c.strokeStyle = '#c07bff'; c.lineWidth = 0.13; c.lineJoin = c.lineCap = 'round'; c.beginPath()
+      c.moveTo(0, -0.85); c.lineTo(0.75, -0.42); c.lineTo(0.75, 0.42); c.lineTo(0, 0.85); c.lineTo(-0.75, 0.42); c.lineTo(-0.75, -0.42); c.closePath()
+      c.moveTo(-0.75, -0.42); c.lineTo(0, 0); c.lineTo(0.75, -0.42); c.moveTo(0, 0); c.lineTo(0, 0.85); c.stroke()
+    },
   },
 ]

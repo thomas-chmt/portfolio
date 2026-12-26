@@ -17,10 +17,13 @@ npm run build
 - `src/world/harbor.ts` : le port (mer, grues, cargo, grande roue, kaiju).
 - `src/projects.ts` : les projets (nom, texte, lien, dessin). `src/world/projects.ts` : leurs écrans par quartier (studio, port, arcade), les panneaux, le cimetière et les zones d'approche.
 - `src/arcade.ts` : ouvre un jeu par-dessus la map et met le monde en pause.
-- `public/games/` : les pages jouables (Flappy Bird, SUS Ball, Puissance 4, Snake, données de Brand-Markets). Les piques de Flappy sont dans `flappy/troll.js`.
+- `public/games/` : les pages jouables (Flappy Bird, SUS Ball, Puissance 4, Snake, données de Brand-Markets, Board Game Rental, Eco-pick). Les piques de Flappy sont dans `flappy/troll.js`.
+- `src/world/park.ts` : la salle d'arcade sous la ville et ses deux rampes, place et port (serpent à rouler, panier, Puissance 4 géant, tuyaux). Ses dimensions sont dans `terrain.ts` (`HALL`, `SHAFTS`). Son mot d'entrée et les phrases d'accueil du départ sont dans `index.html` (`#note`, `#talk`).
 - `src/world/holograms.ts` : baleine, dragon, méduses et VTT géants.
 - `src/world/merge.ts` : regroupe le décor fixe pour limiter les appels de rendu.
 - `src/world/giants.ts` : le ver, l'œil et le singe.
+- `src/bike/boat.ts` : le catamaran que devient le vélo dans l'eau du port (sa conduite est dans `physics.ts`, `stepBoat`) ; la baie et ses pentes sont dans `terrain.ts`.
+- `graveyard/` : le code des vieux projets, lié depuis les tombes.
 - `src/world/ghost.ts` : le fantôme d'arcade (dôme, yeux, bas en vagues).
 - `src/world/chase.ts` et `src/bike/muncher.ts` : la poursuite du fantôme dans le tunnel.
 - `src/bike/car.ts` : la voiture au-delà de 88 km/h.

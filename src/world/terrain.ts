@@ -4,6 +4,8 @@ import { clamp, lerp, smoothstep } from './math'
 export const TERRAIN = { x0: -130, x1: 130, z0: -200, z1: 330 }
 /** Bord du quai, niveau de la mer. */
 export const QUAY = 262, WATER = -0.8
+/** La baie où navigue le catamaran, fermée par des tours. */
+export const BAY = { x: 108, z1: 402 }
 /** Le col : la route qui relie le pont au port, par-dessus la crête. */
 export const PASS_X = 47.5
 const NX = TERRAIN.x1 - TERRAIN.x0 + 1
@@ -77,7 +79,10 @@ function rawHeight(x: number, z: number) {
   // Crête entre la ville et le port, creusée par le col.
   const ridge = smoothstep(108, 138, z) * (1 - smoothstep(142, 174, z)) * (0.72 - 0.4 * Math.exp(-(((x - PASS_X) / 13) ** 2)))
   y += Math.max(rim, ridge) * (15 + noise)
-  return z > QUAY ? y - 4 : y
+  // De chaque côté de la baie, la colline descend en pente douce jusque dans l'eau : c'est la cale du catamaran.
+  // À l'est elle va plus loin, pour dépasser la plateforme.
+  const slip = smoothstep(86, 94, Math.abs(x)) * (1 - (x > 0 ? smoothstep(322, 330, z) : smoothstep(278, 298, z)))
+  return z > QUAY ? y - 4 * (1 - slip) : y
 }
 
 export const heights = new Float32Array(NX * NZ)
@@ -108,6 +113,25 @@ export function terrainHeight(x: number, z: number) {
   const c = heights[(j + 1) * NX + i], d = heights[(j + 1) * NX + i + 1]
   // Même diagonale que dans le mesh (b-c).
   return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v)
+}
+
+/**
+ * Sous la ville : la salle d'arcade (`HALL`) et ses deux rampes (`SHAFTS`), côté place et côté port.
+ * Chacune descend de `top` à `foot` (en z), à ciel ouvert de `top` à `open`.
+ * Le terrain devient alors une dalle entre `ROOF` et la surface. Les trous sont alignés sur la grille de 1 m.
+ */
+export const HALL = { x0: -66, x1: 56, z0: 44, z1: 134, floor: -18 }
+export interface Shaft { x0: number; x1: number; top: number; foot: number; open: number }
+export const SHAFTS: Shaft[] = [{ x0: 8, x1: 20, top: 4, foot: 45, open: 18 }, { x0: -2, x1: 10, top: 202, foot: 133, open: 187 }]
+/** Altitude de la rampe `s` en z. */
+export const shaftHeight = (s: Shaft, z: number) => (HALL.floor * (z - s.top)) / (s.foot - s.top)
+const within = (z: number, a: number, b: number) => (a < b ? z > a && z < b : z > b && z < a)
+export const ROOF = -1.2
+export const inPit = (x: number, z: number) => SHAFTS.some((s) => x > s.x0 && x < s.x1 && within(z, s.top, s.open))
+/** Altitude du sol souterrain, ou `null` là où la terre est pleine. */
+export function undergroundHeight(x: number, z: number): number | null {
+  for (const s of SHAFTS) if (x > s.x0 && x < s.x1 && within(z, s.top, s.foot)) return shaftHeight(s, z)
+  return x > HALL.x0 && x < HALL.x1 && z > HALL.z0 && z < HALL.z1 ? HALL.floor : null
 }
 
 export const terrainGrid = { NX, NZ }

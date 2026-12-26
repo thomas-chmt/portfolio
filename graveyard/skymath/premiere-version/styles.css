@@ -1,0 +1,18 @@
+body {
+    position: relative; /* This allows us to position the plane and clouds relative to the body */
+    height: 100vh; /* Make the body fill the full height of the viewport */
+    background: skyblue; /* Set a sky-like background color */
+}
+
+#plane {
+    position: absolute; /* Position the plane absolutely within the body */
+    bottom: 0; /* Position it at the bottom of the body */
+}
+
+#question-cloud, .answer-cloud {
+    position: absolute; /* Position the clouds absolutely within the body */
+}
+
+.answer-cloud {
+    top: 50%; /* Position the answer clouds halfway down the body */
+}

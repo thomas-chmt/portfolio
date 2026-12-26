@@ -153,7 +153,9 @@ export class ChaseCamera {
     const ahead = view.ahead * Math.min(1, this.dist / view.dist)
     this.look.set(pos.x - sx * ahead, damp(this.look.y, pos.y + lerp(view.look, 2.5, this.gazed) + this.zoomed * 0.75, 11, dt), pos.z - sz * ahead)
     this.camera.lookAt(this.look)
-    this.camera.fov = damp(this.camera.fov, 55 + clamp(v - 6, 0, 12) * 1.1, 4, dt)
+    // Devant un écran, si un mur empêche de reculer (téléphone en portrait), on élargit le champ
+    const blocked = clamp(2 * (1 - (this.dist * this.pull) / wantD), 0, 1)
+    this.camera.fov = damp(this.camera.fov, 55 + clamp(v - 6, 0, 12) * 1.1 + 23 * this.gazed * blocked, 4, dt)
     this.camera.updateProjectionMatrix()
   }
 }

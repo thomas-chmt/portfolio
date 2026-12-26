@@ -1,7 +1,7 @@
 import type { Input } from '../input'
 import { clamp, damp, wrapAngle } from '../world/math'
-import { boosts, LOOP, loopPoint, pads, PORTALS } from '../world/layout'
-import { WATER } from '../world/terrain'
+import { boosts, KAIJU, LOOP, loopPoint, pads, PORTALS } from '../world/layout'
+import { BAY, QUAY, terrainHeight, WATER } from '../world/terrain'
 import { BOUNDS, ceilingHeight, groundHeight, HEAD, hitsPost } from '../world/world'
 
 export const STEP = 1 / 120
@@ -26,6 +26,11 @@ export const TUNING = {
   crashImpact: 17,
   /** Marche maximale (m) que la roue avale sans être bloquée. */
   maxStep: 0.32,
+  /** Catamaran : vitesses, poussée, et tenue de cap (plus c'est bas, plus il dérape). */
+  sail: 13,
+  sailSprint: 19,
+  thrust: 8,
+  keel: 1.9,
 }
 
 const WHEEL = 0.58
@@ -55,7 +60,12 @@ export class BikePhysics {
   onLand: (l: Landing) => void = () => {}
   onCrash: () => void = () => {}
   /** Trampoline, accélérateur, looping réussi. */
-  onEvent: (e: 'hop' | 'bounce' | 'boost' | 'loop' | 'portal' | 'splash') => void = () => {}
+  onEvent: (e: 'hop' | 'bounce' | 'boost' | 'loop' | 'portal' | 'splash' | 'ashore') => void = () => {}
+
+  /** Vrai sur l'eau : le vélo est un catamaran. `sliding` : il finit sa glissade sur la pente avant de redevenir vélo. */
+  boat = false
+  sliding = 0
+  private deflect = 1
 
   /** Angle dans le looping, ou -1 quand on n'y est pas. */
   loop = -1
@@ -80,7 +90,8 @@ export class BikePhysics {
     this.spinVel = this.flipVel = this.spin = this.flip = 0
     this.hopHeld = false
     this.loop = -1
-    this.boosting = false
+    this.boosting = this.boat = false
+    this.sliding = 0
     this.grounded = true
     this.safe = { x, y: this.y, z, yaw }
     this.safeTimer = 0
@@ -155,6 +166,8 @@ export class BikePhysics {
     if (this.crashed > 0) return this.stepCrashed(dt, input)
 
     if (this.loop >= 0) return this.stepLoop(dt)
+    this.sliding = Math.max(0, this.sliding - dt)
+    if (this.boat) return this.stepBoat(dt, input)
 
     this.steer = damp(this.steer, (input.left ? 1 : 0) - (input.right ? 1 : 0), 9, dt)
 
@@ -238,6 +251,7 @@ export class BikePhysics {
       }
     }
 
+    if (this.grounded && this.y < WATER - 0.3 && this.z > QUAY) return this.launchBoat()
     this.clearance = this.y - ground
     this.pitch += wrapAngle(slope - this.pitch) * (1 - Math.exp(-20 * dt))
     if (this.grounded) this.specials(oldZ)
@@ -246,6 +260,98 @@ export class BikePhysics {
     if (this.safeTimer > 2 && this.grounded && Math.abs(slope) < 0.12) {
       this.safeTimer = 0
       this.safe = { x: this.x, y: this.y, z: this.z, yaw: this.yaw }
+    }
+  }
+
+  /** À l'eau : le vélo devient catamaran et garde son élan. */
+  private launchBoat() {
+    if (this.grounded) { this.vx = Math.sin(this.yaw) * this.speed; this.vz = Math.cos(this.yaw) * this.speed }
+    else if (this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw) < 0) this.yaw += Math.PI
+    this.boat = this.grounded = true
+    this.sliding = this.preload = this.airTime = this.clearance = this.stepOffset = this.revert = 0
+    this.hopHeld = this.boosting = false
+    this.y = WATER; this.vy = 0
+    this.pitch = wrapAngle(this.pitch) * 0.3
+    this.compress = 1
+    this.onEvent('splash')
+  }
+
+  /** Vrai si la coque ne peut pas être là : quai, cargo, plateformes, monstre, tours du large. */
+  private aground(x: number, z: number) {
+    if (Math.abs(x) > BAY.x || z > BAY.z1 || (x - KAIJU.x) ** 2 + (z - KAIJU.z) ** 2 < 100) return true
+    const land = terrainHeight(x, z)
+    // Une pente douce laisse passer (c'est la cale) ; le bord du quai, lui, est un mur.
+    if (land > WATER && terrainHeight(x, z - 1) - terrainHeight(x, z + 1) > 1.2) return true
+    // 8,6 m de tirant d'air : le mât ne passe pas sous les tremplins
+    return groundHeight(x, z, WATER, 8.6) > Math.max(land, WATER) + 0.05 || (z < QUAY + 1 && Math.abs(x) < 92)
+  }
+
+  private stepBoat(dt: number, input: Input) {
+    const T = TUNING, max = input.sprint ? T.sailSprint : T.sail
+    this.steer = damp(this.steer, (input.left ? 1 : 0) - (input.right ? 1 : 0), 5, dt)
+    let sx = Math.sin(this.yaw), sz = Math.cos(this.yaw), v = this.vx * sx + this.vz * sz
+    // On tourne même presque à l'arrêt, pour ne jamais rester coincé contre un mur
+    const rate = this.steer * 1.55 * clamp(0.45 + Math.abs(v) / 7, 0, 1) * (v < -0.5 ? -1 : 1)
+    this.yaw += rate * dt
+    sx = Math.sin(this.yaw); sz = Math.cos(this.yaw)
+    v = this.vx * sx + this.vz * sz
+    let side = this.vx * sz - this.vz * sx
+    if (this.grounded) {
+      if (input.forward && v < max) v += T.thrust * (1 - 0.7 * Math.max(0, v / max)) * dt
+      if (input.back && v > -4) v -= (v > 0 ? 9 : 4) * dt
+      v *= Math.exp(-(input.forward ? 0.08 : 0.4) * dt)
+      side *= Math.exp(-T.keel * dt)
+      if (input.hop) { this.hopHeld = true; this.preload = Math.min(1, this.preload + dt / 0.35) }
+      else if (this.hopHeld) { this.hopHeld = false; this.vy = T.hopMin + T.hopCharge * this.preload; this.preload = 0; this.grounded = false; this.onEvent('hop') }
+    }
+    this.vx = sx * v + sz * side; this.vz = sz * v - sx * side
+
+    // La coque fait 5 m : on teste l'avant et l'arrière, un axe après l'autre pour glisser le long des murs
+    const hits = (x: number, z: number) => [2.2, 0, -1.8].some((d) => this.aground(x + sx * d, z + sz * d))
+    const nx = this.x + this.vx * dt, nz = this.z + this.vz * dt
+    if (!hits(nx, nz)) { this.x = nx; this.z = nz }
+    else {
+      if (Math.abs(v) > 4) this.compress = 0.6
+      if (!hits(nx, this.z)) { this.x = nx; this.vz *= -0.35 }
+      else if (!hits(this.x, nz)) { this.z = nz; this.vx *= -0.35 }
+      else { this.vx *= -0.35; this.vz *= -0.35 }
+      // La coque s'écarte du mur et l'avant dévie vers l'eau libre : pousser tout droit ne bloque jamais
+      if (this.aground(this.x, this.z)) {
+        // Tombé contre le quai, le milieu de la coque dedans : on dérive vers l'eau libre la plus proche
+        let best = Infinity, bx = 0, bz = 0
+        for (let i = 0; i < 8; i++) for (const d of [1, 2, 4, 9]) {
+          const ax = Math.sin((i * Math.PI) / 4), az = Math.cos((i * Math.PI) / 4)
+          if (d < best && !this.aground(this.x + ax * d, this.z + az * d)) { best = d; bx = ax; bz = az }
+        }
+        this.x += bx * 4 * dt; this.z += bz * 4 * dt
+      }
+      const bow = this.aground(this.x + sx * 2.6, this.z + sz * 2.6), push = (bow ? -2.5 : 2.5) * dt
+      if (!this.aground(this.x + sx * push, this.z + sz * push)) { this.x += sx * push; this.z += sz * push }
+      if (bow && Math.abs(this.steer) < 0.3) { // si on braque, c'est le joueur qui décide
+        const free = (turn: number) => { let n = 0; for (const a of [0.5, 1, 1.5, 2]) { const y = this.yaw + a * turn; if (!this.aground(this.x + Math.sin(y) * 4, this.z + Math.cos(y) * 4)) n++ } return n }
+        const l = free(1), r = free(-1)
+        this.deflect = l === r ? this.deflect || 1 : l > r ? 1 : -1
+        this.yaw += this.deflect * 2.4 * dt
+      }
+    }
+
+    if (!this.grounded) {
+      this.vy -= T.gravity * dt; this.y += this.vy * dt
+      if (this.y <= WATER) { this.y = WATER; this.vy = 0; this.grounded = true; this.compress = 0.7 }
+    }
+    this.speed = this.vx * sx + this.vz * sz
+    this.pitch = damp(this.pitch, clamp(this.speed / 19, 0, 1) * 0.1 + (this.grounded ? 0 : this.vy * 0.03), 4, dt)
+    this.lean = damp(this.lean, -this.steer * clamp(this.speed / 13, -1, 1) * 0.2, 4, dt)
+
+    // La pente est sous la coque : on glisse au sec, et le catamaran redevient vélo
+    const land = terrainHeight(this.x, this.z)
+    if (this.y <= land && this.grounded || land > this.y) {
+      this.boat = false; this.sliding = 0.75
+      this.y = land; this.grounded = true; this.vy = 0
+      this.yaw = v < 0 ? this.yaw + Math.PI : this.yaw
+      this.speed = Math.max(8, Math.abs(this.speed))
+      this.lean = 0
+      this.onEvent('ashore')
     }
   }
 
@@ -369,11 +475,7 @@ export class BikePhysics {
       }
     }
 
-    // Tombé à l'eau : on se retrouve au sec, là où on était avant.
-    if (this.y < WATER - 0.5) {
-      this.respawn()
-      return this.onEvent('splash')
-    }
+    if (this.y < WATER && this.z > QUAY - 2 && terrainHeight(this.x, this.z) < WATER) return this.launchBoat()
     const vh = Math.hypot(this.vx, this.vz)
     const result = this.move(this.vx * dt, this.vz * dt)
     if (result !== 'free') {

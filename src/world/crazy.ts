@@ -69,10 +69,11 @@ export function crazyStuff() {
   ticks.push((t) => { arrows.offset.y = -((t * 1.6) % 1) })
   const strip = new THREE.MeshStandardMaterial({ map: arrows, emissive: 0xffffff, emissiveMap: arrows, emissiveIntensity: 1.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 })
   for (const b of boosts) {
-    // Posé sur le sol réel, pente comprise ; les flèches pointent vers +z, ou vers +x.
-    const alongX = b.dir === '+x', w = alongX ? b.z1 - b.z0 : b.x1 - b.x0, l = alongX ? b.x1 - b.x0 : b.z1 - b.z0
+    // Posé sur le sol réel, pente comprise ; les flèches pointent dans la direction `dir`.
+    const alongX = b.dir.endsWith('x'), w = alongX ? b.z1 - b.z0 : b.x1 - b.x0, l = alongX ? b.x1 - b.x0 : b.z1 - b.z0
     const h = (x: number, z: number) => groundHeight(x, z, b.y) + 0.03
     const corners = alongX ? [[b.x0, b.z1], [b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1]] : [[b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1], [b.x0, b.z1]]
+    if (b.dir[0] === '-') corners.push(...corners.splice(0, 2))
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(corners.flatMap(([x, z]) => [x, h(x, z), z]), 3))
     g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, l / w, 0, l / w], 2))

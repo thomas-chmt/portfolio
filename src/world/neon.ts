@@ -5,6 +5,7 @@ import { drawIcon, type Icon } from './icons'
 import { seeded } from './math'
 import { profilePoints, type Solid } from './solids'
 import { canvasTexture } from './texture'
+import { BAY } from './terrain'
 import { groundHeight } from './world'
 
 /** Palette néon. `glow()` pousse une couleur au-dessus de 1 pour que le bloom l'attrape. */
@@ -134,7 +135,14 @@ function pools() {
 
 /** Mégatours à l'horizon : fenêtres calculées dans le shader, une seule géométrie. */
 function skyline() {
-  const N = 230, rnd = seeded(23)
+  const N = 230, rnd = seeded(23), wall = seeded(61)
+  // Autour de la baie, des tours serrées ferment l'horizon : [x, z, largeur, profondeur]
+  const bay: [number, number, number, number][] = []
+  for (let x = -132; x < 132; x += 22) { const d = 20 + wall() * 14; bay.push([x + 11, BAY.z1 + 3 + d / 2, 21.4, d]) }
+  for (const s of [-1, 1]) for (let z = 304; z < BAY.z1; z += 20) {
+    const w = 20 + wall() * 14, back = s > 0 && z < 326 ? 11 : 0 // en retrait derrière la pente de l'est
+    bay.push([s * (BAY.x + 3 + back + w / 2), z + 10, w, 19.9])
+  }
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.ShaderMaterial({
     uniforms: { haze: { value: new THREE.Color(HAZE) } },
     vertexShader: `varying vec3 p; varying vec3 n; varying vec3 tint; varying float dist; varying float seed; varying float top;
@@ -155,7 +163,7 @@ function skyline() {
         gl_FragColor = vec4(mix(c, haze, clamp(fog, 0., .92)), 1.);
         #include <colorspace_fragment>
       }`,
-  }), N)
+  }), N + bay.length)
   const o = new THREE.Object3D(), colors = [NEON.pink, NEON.cyan, NEON.violet, NEON.cyan, NEON.orange].map((c) => new THREE.Color(c))
   for (let i = 0; i < N; i++) {
     const a = rnd() * Math.PI * 2, near = i < 60, r = near ? 215 + rnd() * 60 : 290 + rnd() * 250
@@ -165,6 +173,10 @@ function skyline() {
     o.scale.set(w, (near ? 60 : 90) + rnd() ** 2 * 190 + (Math.sin(a) < -0.4 ? 40 : 0), 18 + rnd() * 30)
     o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); mesh.setColorAt(i, colors[i % 5])
   }
+  bay.forEach(([x, z, w, d], i) => {
+    o.position.set(x, -30, z); o.scale.set(w, 85 + wall() * 75, d)
+    o.updateMatrix(); mesh.setMatrixAt(N + i, o.matrix); mesh.setColorAt(N + i, colors[(i * 2) % 5])
+  })
   mesh.frustumCulled = false
   return mesh
 }

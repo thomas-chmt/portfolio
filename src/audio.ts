@@ -123,6 +123,7 @@ class Sound {
     for (let i = 0; i < 6; i++) this.tone(85, 50, 0.12, 0.45, 'sine', 0.7 + i * 0.14)
   }
   blast(near: number) { this.burst(180, 0.9, 0.9 * near); this.burst(1200, 0.25, 0.3 * near, 'bandpass'); this.tone(110, 32, 0.6, 0.45 * near) }
+  ashore() { this.burst(700, 0.5, 0.4, 'bandpass'); this.tone(160, 420, 0.3, 0.16, 'triangle') }
   splash() { this.burst(900, 0.7, 0.5, 'bandpass'); this.burst(260, 0.5, 0.6); this.tone(420, 90, 0.35, 0.2) }
   timeJump(on: boolean) {
     if (!on) { this.tone(520, 90, 0.45, 0.16, 'sawtooth'); return }

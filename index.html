@@ -11,7 +11,7 @@
     <div id="place" class="place"></div>
     <div id="trick" class="trick" role="status"></div>
     <div class="speed"><span id="speed">0</span><small>km/h</small></div>
-    <section id="help" class="help" aria-label="Controls">
+    <section id="help" class="help closed" aria-label="Controls">
       <button id="close" class="close" type="button" aria-label="Close help">&times;</button>
       <p class="touch-help">Joystick: ride and steer. In the air: tricks. Hold Jump, then release. Drag anywhere else to look around.</p>
       <dl>
@@ -20,6 +20,7 @@
         <dt><kbd>Space</kbd></dt><dd>Hold, then release to jump</dd>
         <dt>In the air</dt><dd><kbd data-key="KeyA">A</kbd><kbd>D</kbd> spin, <kbd>S</kbd> backflip, <kbd data-key="KeyW">W</kbd> frontflip</dd>
         <dt><kbd>0</kbd> to <kbd>9</kbd></dt><dd>Teleport (<kbd>6</kbd> bridge and roofs, <kbd>8</kbd> tunnel, <kbd>9</kbd> 88 km/h, <kbd>0</kbd> harbour)</dd>
+        <dt><kbd>G</kbd></dt><dd>Go to the arcade</dd>
         <dt>Mouse</dt><dd>Drag to look around, scroll to zoom</dd>
         <dt><kbd>E</kbd></dt><dd>Play or open the project on screen</dd>
         <dt><kbd>C</kbd></dt><dd>High or close camera</dd>
@@ -43,6 +44,17 @@
       <h2 id="card-name"></h2>
       <p id="card-text"></p>
       <div id="card-actions" class="actions"></div>
+    </section>
+    <section id="talk" class="card talk" aria-live="polite" hidden>
+      <h2>Thomas</h2>
+      <p>Hi, I'm Thomas! Welcome to my world.</p>
+      <p><span class="on-keys">Ride with <kbd data-key="KeyW">W</kbd><kbd data-key="KeyA">A</kbd><kbd>S</kbd><kbd>D</kbd> and jump with <kbd>Space</kbd></span><span class="on-touch">Ride with the joystick. To jump, hold the button, then let go.</span></p>
+      <p><span class="on-keys">Ride up to a screen and press <kbd>E</kbd> to try my projects.</span><span class="on-touch">Ride up to a screen, then tap to try my projects.</span></p>
+      <p>Follow the neon signs: Studio, Arcade and Data Dock. Have fun!</p>
+    </section>
+    <section id="note" class="card note" aria-live="polite" hidden>
+      <h2>My first games</h2>
+      <p>I made most of these in high school and my first years of higher education, before the AI era. You can tell!</p>
     </section>
     <dialog id="arcade" class="arcade" aria-labelledby="arcade-name">
       <header><h2 id="arcade-name"></h2><button id="arcade-close" type="button"><kbd>Esc</kbd> Back to the ride</button></header>

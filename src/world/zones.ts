@@ -39,7 +39,7 @@ export class Discoveries {
   get count() { return this.found.size }
 
   update(b: BikePhysics) {
-    if (b.crashed > 0) return
+    if (b.crashed > 0 || b.y < -3) return // sous la ville, on ne visite pas ce qu'il y a au-dessus
     for (const z of zones) {
       if (!this.found.has(z.id) && z.test(b)) this.unlock(z)
     }

@@ -1,31 +1,38 @@
 import * as THREE from 'three'
 import { graves, projects, type Project } from '../projects'
-import { buildings as b, GRAVES, SPOTS } from './layout'
+import { buildings as b, GRAVES, HOOP, PARK, RACK, SPOTS, toHall } from './layout'
+import { HALL } from './terrain'
 import { drawIcon, type Icon } from './icons'
 import { glow, glowMat } from './neon'
 import { canvasTexture } from './texture'
 
-interface Screen { x: number; y: number; z: number; ry: number; w: number; h: number; /** Hauteur du sol devant l'écran. */ ground: number }
+interface Screen { x: number; y: number; z: number; ry: number; w: number; h: number; /** Hauteur du sol devant l'écran. */ ground: number; /** Distance de lecture. */ far?: number }
 const mid = (i: number): [number, number] => [(b[i].x0 + b[i].x1) / 2, (b[i].z0 + b[i].z1) / 2]
 const street = (i: number, y: number, w: number, h: number): Screen => ({ x: b[i].x0 - 0.12, y, z: mid(i)[1], ry: -Math.PI / 2, w, h, ground: 0 })
-const plaza = (i: number, x: number): Screen => ({ x, y: b[i].y + 3.6, z: b[i].z1 + 0.12, ry: 0, w: 11.6, h: 4.4, ground: 6 })
+/** Un écran de la salle d'arcade, donné dans le plan de la salle. */
+const hall = (s: Screen): Screen => ({ ...s, ...toHall(s.x, s.z), y: s.y + HALL.floor, ry: s.ry - Math.PI / 2, ground: HALL.floor })
 const SCREENS: Screen[] = [
   // Le studio : les projets sérieux, dans la première rue
   street(0, 4.4, 14, 6.4), street(4, 3.4, 13, 5),
+  // Et plus loin dans le quartier, de part et d'autre de l'avenue sous le pont
+  { x: b[1].x1 + 0.12, y: 4.4, z: mid(1)[1], ry: Math.PI / 2, w: 13, h: 5.6, ground: 0 }, street(5, 4, 13, 5),
   // Le port : la donnée, sur une pile de conteneurs
   { x: 64.6, y: 2.7, z: 195.84, ry: Math.PI, w: 11.6, h: 4.6, ground: 0 },
-  // La salle d'arcade : deux immeubles voisins de la place
-  plaza(8, 55.9), plaza(8, 68.1), plaza(9, 88.7), plaza(9, 101.3),
+  // La salle d'arcade, sous la ville : panneau de basket, flanc du serpent, fenêtre entre deux tuyaux, socle du Puissance 4
+  hall({ x: HOOP.x, y: 8.1, z: HOOP.board - 0.04, ry: Math.PI, w: 14.6, h: 7.8, ground: 0, far: 33 }),
+  hall({ x: 151.8, y: 5.7, z: PARK.road, ry: -Math.PI / 2, w: 11.6, h: 4.8, ground: 0 }),
+  hall({ x: 168, y: 5, z: -11.76, ry: 0, w: 17, h: 4.8, ground: 0 }),
+  hall({ x: RACK.x, y: 3.2, z: RACK.z - 0.76, ry: Math.PI, w: 11.6, h: 5.4, ground: 0 }),
 ]
 /** Un panneau néon par quartier. */
 const SIGNS: { text: string; icon: Icon; color: string; x: number; y: number; z: number; ry: number; w: number; h: number }[] = [
   { text: 'STUDIO', icon: 'bolt', color: '#b45cff', x: b[0].x0 - 0.12, y: 9.3, z: mid(0)[1], ry: -Math.PI / 2, w: 10, h: 2 },
   { text: 'DATA DOCK', icon: 'fish', color: '#19e0ff', x: 64.6, y: 6.5, z: 195.84, ry: Math.PI, w: 11.6, h: 2 },
-  { text: 'ARCADE', icon: 'joystick', color: '#ff2e74', x: 62, y: 14.6, z: b[8].z1 + 0.14, ry: 0, w: 17, h: 3.4 },
-  { text: 'ARCADE', icon: 'joystick', color: '#f4e52e', x: 95, y: 14.6, z: b[9].z1 + 0.14, ry: 0, w: 17, h: 3.4 },
+  // Dans la salle d'arcade, au-dessus de la rampe qui sort sur le port
+  { text: 'DATA DOCK', icon: 'fish', color: '#19e0ff', x: 4, y: HALL.floor + 9.4, z: HALL.z1 - 0.12, ry: Math.PI, w: 11.6, h: 2 },
 ]
 const areas = [
-  ...SCREENS.map((s, i) => ({ project: projects[i], x: s.x + Math.sin(s.ry) * 8, z: s.z + Math.cos(s.ry) * 8, y: s.ground, r: 9, screen: s as Screen | null })),
+  ...SCREENS.map((s, i) => ({ project: projects[i], x: s.x + Math.sin(s.ry) * (s.far ?? 8), z: s.z + Math.cos(s.ry) * (s.far ?? 8), y: s.ground, r: 9, screen: s as Screen | null })),
   ...GRAVES.map((g, i) => ({ project: graves[i] as Project, x: g.x, z: g.z - 2, y: 0, r: 2.9, screen: null })),
 ]
 /** Le projet devant lequel se trouve le vélo, et son écran si c'en est un. */
@@ -128,14 +135,14 @@ export function projectScreens() {
     group.add(o)
   }
 
-  // Le cimetière : deux stèles, un liseré et une lueur chacune
+  // Le cimetière : pour chaque projet, une stèle un peu penchée, un liseré et une lueur
   const stone = new THREE.MeshStandardMaterial({ color: 0x2b2f4a, roughness: 0.85 })
   const shape = new THREE.Shape().moveTo(-1.1, 0).lineTo(-1.1, 1.6).absarc(0, 1.6, 1.1, Math.PI, 0, true).lineTo(1.1, 0).closePath()
   const slab = new THREE.ExtrudeGeometry(shape, { depth: 0.36, bevelEnabled: false, curveSegments: 20 }).translate(0, 0, -0.18)
   const rim = new THREE.CatmullRomCurve3(shape.getPoints(20).slice(0, -1).map((q) => new THREE.Vector3(q.x, q.y, 0.2)), false, 'catmullrom', 0.01)
   GRAVES.forEach((g, i) => {
     const p = graves[i], o = new THREE.Group()
-    o.position.set(g.x, 0, g.z); o.rotation.set(0, Math.PI, [0.05, -0.04][i]); group.add(o)
+    o.position.set(g.x, 0, g.z); o.rotation.set(0, Math.PI, [0.05, -0.07, 0.03][i % 3]); group.add(o)
     const s = new THREE.Mesh(slab, stone); s.castShadow = s.receiveShadow = true
     const tex: THREE.CanvasTexture = canvasTexture(400, 480, (c) => {
       c.textAlign = 'center'; art(p, c, 200, 150, 78, () => { tex.needsUpdate = true })
@@ -149,7 +156,7 @@ export function projectScreens() {
       vertexShader: 'varying vec2 u; void main(){ u = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: 'uniform vec3 c; varying vec2 u; void main(){ float d = max(0., 1. - length(u)); gl_FragColor = vec4(c * d * d, 1.); }',
     }))
-    halo.position.set(0, 0.04, 1)
+    halo.position.set(0, 0.04, 1); halo.rotation.z = -o.rotation.z // la lueur reste à plat au sol
     o.add(s, face, halo, new THREE.Mesh(new THREE.TubeGeometry(rim, 60, 0.03, 6), glowMat(p.accent, 1.6)))
   })
   return { group, tick(t: number) { time.value = t } }

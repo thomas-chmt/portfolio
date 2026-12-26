@@ -54,6 +54,18 @@ export function showCard(p: Project | null) {
   actionsEl.replaceChildren(...actions)
 }
 export const openCard = () => { if (!cardEl.hidden) (actionsEl.firstElementChild as HTMLElement | null)?.click() }
+const noteEl = $('note')
+/** Petit mot à l'entrée de la salle d'arcade , dans un coin pour laisser la place aux fiches. */
+export const showNote = (on: boolean) => { noteEl.hidden = !on }
+noteEl.addEventListener('click', () => showNote(false))
+const talkEl = $('talk'), talkLines = [...talkEl.querySelectorAll('p')]
+/** Bulle d'accueil : la phrase n, ou rien. */
+export function showTalk(n: number) {
+  talkEl.hidden = !talkLines[n]
+  talkLines.forEach((p, i) => p.classList.toggle('now', i === n))
+}
+export const talkCount = talkLines.length
+export const onTalkClick = (f: () => void) => talkEl.addEventListener('click', f)
 export const toggleHelp = (open?: boolean) => helpEl.classList.toggle('closed', open === undefined ? undefined : !open)
 
 const comboEl = $('combo'), pointsEl = $('points'), multEl = $('mult'), barEl = $('bar'), findsEl = $('finds')

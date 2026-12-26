@@ -5,6 +5,7 @@ import { drawIcon, type Icon } from './icons'
 import { holograms } from './holograms'
 import { projectScreens } from './projects'
 import { harbor } from './harbor'
+import { park } from './park'
 import { mergeStatic } from './merge'
 import { giants } from './giants'
 import { infra } from './infra'
@@ -14,7 +15,7 @@ import { easterEggs } from './easter'
 import { seeded } from './math'
 import { canvasTexture } from './texture'
 import { profilePoints, type Solid } from './solids'
-import { heights, terrainGrid, terrainHeight, TERRAIN, trail, trailAt, trailDist, PASS_X } from './terrain'
+import { heights, inPit, terrainGrid, terrainHeight, TERRAIN, trail, trailAt, trailDist, PASS_X } from './terrain'
 
 
 function terrainMesh() {
@@ -33,7 +34,10 @@ function terrainMesh() {
   let n = 0
   for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) {
     const a = j * NX + i, b = a + 1, cc = a + NX, d = cc + 1
-    idx.set([a, cc, b, b, cc, d], n); n += 6
+    // Le trou de la rampe qui descend à la salle d'arcade
+    if (inPit(TERRAIN.x0 + i + 0.5, TERRAIN.z0 + j + 0.5)) idx.set([a, a, a, a, a, a], n)
+    else idx.set([a, cc, b, b, cc, d], n)
+    n += 6
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
@@ -488,6 +492,9 @@ export function buildScene(renderer: THREE.WebGLRenderer) {
   const works = infra()
   const big = giants((who) => onRoar(who))
   let onRoar: (who: 'worm' | 'ape' | 'kaiju') => void = () => {}
+  const games = park()
+  scene.add(games.group)
+  let onGame: (what: 'dunk' | 'apple') => void = () => {}
   const holos = holograms(), screens = projectScreens()
   scene.add(screens.group)
   scene.add(holos.group)
@@ -508,9 +515,10 @@ export function buildScene(renderer: THREE.WebGLRenderer) {
   return {
     scene,
     setRoar(f: (who: 'worm' | 'ape' | 'kaiju') => void) { onRoar = f },
+    setGame(f: (what: 'dunk' | 'apple') => void) { onGame = f },
     setBlast(f: (x: number, z: number) => void) { onBlast = f },
     tick(t: number, dt: number, bike: THREE.Vector3, eye: THREE.Vector3) {
-      eggs.tick(t); crazy.tick(t); works.tick(t); big.tick(t, dt, bike); port.tick(t, dt, bike); holos.tick(t); screens.tick(t)
+      eggs.tick(t); crazy.tick(t); works.tick(t); big.tick(t, dt, bike); port.tick(t, dt, bike); holos.tick(t); screens.tick(t); games.tick(t, dt, bike, onGame)
       // Il ne pleut pas sous un pont ni dans le tunnel.
       city.tick(t, ceilingHeight(eye.x, eye.z, eye.y) === Infinity)
     },

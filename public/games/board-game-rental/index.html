@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board Game Rental</title>
+<link rel="icon" href="data:,">
+<style>
+  /* Colours, spacing and class names come from the project's own style.css. A few tones are darker so text stays readable. */
+  :root { --blue: #3498db; --link: #1b6fa8; --green: #1e7e34; --red: #c0392b; --line: #ddd; color-scheme: light; }
+  * { box-sizing: border-box; }
+  html { scrollbar-gutter: stable; }
+  [hidden] { display: none !important; }
+  body { font: 16px/1.5 Poppins, 'Segoe UI', system-ui, sans-serif; margin: 0; background: #f9f9f9; color: #333; -webkit-tap-highlight-color: transparent; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+  h1:focus { outline: none; }
+
+  header { background: #fff; padding: 14px 20px; display: flex; flex-wrap: wrap; gap: 10px 20px; justify-content: space-between; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.1); }
+  .logo { font-size: 1.4rem; font-weight: bold; color: var(--blue); line-height: 1.2; }
+  .logo small { display: block; font-size: .8rem; font-weight: 400; color: #666; }
+  #search-input { flex: 0 1 300px; min-width: 0; min-height: 44px; padding: 8px 16px; border-radius: 22px; border: 1px solid #8a8a8a; background: #fff; }
+  nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  nav button { min-height: 44px; padding: 0 12px; background: none; border: 0; border-bottom: 2px solid transparent; color: #555; font-weight: 500; }
+  nav button:hover, nav button[aria-current] { color: var(--link); }
+  nav button[aria-current] { border-color: var(--blue); }
+  .nav-welcome { font-style: italic; color: #555; margin-right: 8px; }
+  .demo { margin: 0; padding: 6px 20px; background: #eaf4fb; color: #24506e; font-size: .9rem; text-align: center; }
+
+  .carousel-section, #filters { max-width: 1200px; margin: 0 auto; }
+  .carousel-section { padding-top: 16px; }
+  .section-head { display: flex; align-items: baseline; gap: 16px; padding: 0 20px; }
+  .section-head h2 { margin: 0; font-size: 1.4rem; }
+  .link-btn { min-height: 44px; padding: 0 4px; background: none; border: 0; color: var(--link); }
+  .link-btn:hover { text-decoration: underline; }
+  .carousel-wrapper { position: relative; }
+  .carousel { display: flex; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 20px; gap: 16px; padding: 10px 20px 16px; scrollbar-width: none; }
+  .carousel::-webkit-scrollbar { display: none; }
+  .carousel.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  .grid + .carousel-btn, .grid ~ .carousel-btn { display: none; }
+  .carousel-btn { position: absolute; top: 90px; transform: translateY(-50%); z-index: 2; width: 44px; height: 44px; padding: 0 0 5px; background: rgba(255,255,255,.94); border: 0; border-radius: 50%; font-size: 2rem; line-height: 1; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+  .left { left: 4px; } .right { right: 4px; }
+  .card { flex: 0 0 220px; display: flex; flex-direction: column; background: #fff; border: 0; border-radius: 10px; padding: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.1); text-align: center; scroll-snap-align: start; transition: transform .2s; }
+  .card:hover { transform: scale(1.03); }
+  .cover { display: block; width: 100%; border-radius: 6px; }
+  .card strong { margin: 10px 0 2px; font-size: 1.1rem; line-height: 1.3; }
+  .card span { font-size: .9rem; color: #595959; }
+  .card .facts { margin-top: auto; padding-top: 8px; color: #333; font-size: .85rem; }
+  .card .out { color: var(--red); font-weight: 600; }
+  .empty { padding: 20px; margin: 0; }
+
+  #filter-content { padding: 0 20px 8px; }
+  #filters h3 { margin: 14px 0 6px; font-size: 1rem; }
+  .filters-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+  .filters-grid label { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; background: #eee; border-radius: 8px; font-size: .9rem; cursor: pointer; }
+  .filters-grid label:has(:checked) { background: #d3e9f7; }
+  .ranges { display: flex; flex-wrap: wrap; gap: 0 32px; }
+  .ranges label { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: .9rem; }
+  input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(--link); }
+  input[type=range] { width: 150px; height: 44px; }
+  .ranges output { min-width: 3ch; }
+
+  main.panel { max-width: 1000px; margin: 24px auto; padding: 20px; background: #fff; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.1); }
+  .panel h1 { margin: 0 0 12px; font-size: 1.8rem; line-height: 1.25; color: #222; }
+  .detail { display: flex; flex-wrap: wrap; gap: 24px 40px; }
+  .detail > :first-child { flex: 1 1 260px; }
+  .detail > :last-child { flex: 2 1 340px; min-width: 0; }
+  .detail .cover { border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.1); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 16px 0; }
+  dt { color: #666; } dd { margin: 0; }
+  .rental-options { margin-top: 20px; padding: 16px 20px 20px; background: #f5f8fa; border: 0; border-radius: 8px; box-shadow: inset 0 1px 3px rgba(0,0,0,.05); }
+  .rental-options h2, .user-reviews h2 { margin: 0 0 6px; font-size: 1.3rem; }
+  .rental-options label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+  .rental-options input { width: 20px; height: 20px; margin: 0; }
+  .rent-btn, .blue-btn, .return-btn { min-height: 44px; padding: 8px 24px; color: #fff; border: 0; border-radius: 6px; }
+  .rent-btn { background: var(--green); margin-top: 8px; } .rent-btn:hover { background: #17652a; }
+  .rent-btn:disabled { background: #6b6b6b; }
+  .blue-btn { background: var(--link); } .blue-btn:hover { background: #145380; }
+  .return-btn { background: var(--red); padding: 6px 16px; } .return-btn:hover { background: #a03024; }
+  .user-reviews { margin-top: 24px; } .user-reviews p { margin: 0; }
+
+  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+  th, td { padding: 10px 14px; border: 1px solid var(--line); text-align: left; }
+  th { background: #f1f1f1; font-weight: 600; }
+  .late { color: var(--red); font-weight: 600; }
+  .panel section { margin-top: 32px; padding-top: 24px; border-top: 1px solid #ccc; }
+  .panel section h2 { margin: 0 0 12px; font-size: 1.4rem; }
+  form { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 20px; }
+  form label { display: flex; flex-direction: column; gap: 4px; }
+  form .wide { grid-column: 1 / -1; }
+  form input, form select, form textarea { width: 100%; min-height: 44px; padding: 8px; background: #fff; border: 1px solid #8a8a8a; border-radius: 6px; }
+
+  #toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 9; width: max-content; max-width: calc(100vw - 32px); padding: 12px 20px; background: #222; color: #fff; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
+  #toast:empty { visibility: hidden; }
+  footer { padding: 20px; border-top: 1px solid #ccc; margin-top: 32px; color: #666; font-size: .9rem; text-align: center; }
+
+  @media (max-width: 640px) {
+    header { padding: 10px 14px; gap: 6px 12px; }
+    .section-head, #filter-content { padding-left: 14px; padding-right: 14px; }
+    .carousel { padding: 10px 14px 16px; scroll-padding: 0 14px; }
+    #search-input { flex: 1 1 100%; order: 3; }
+    nav { order: 4; width: 100%; justify-content: space-between; }
+    nav button { padding: 0 8px; }
+    .nav-welcome { order: -1; position: absolute; right: 14px; top: 16px; margin: 0; font-size: .9rem; }
+    .carousel.grid { grid-template-columns: 1fr 1fr; gap: 12px; padding: 10px 14px; }
+    .grid .card span:not(.facts) { display: none; }
+    main.panel { margin: 14px; padding: 16px; }
+    form { grid-template-columns: 1fr; }
+    thead { display: none; }
+    tr { display: block; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 12px; padding: 8px 12px; }
+    td { display: flex; align-items: center; gap: 12px; border: 0; padding: 5px 0; }
+    td::before { content: attr(data-label); flex: 0 0 84px; font-weight: 600; color: #555; }
+  }
+  @media (hover: none) { .carousel-btn { display: none; } }
+  @media (prefers-reduced-motion: no-preference) { .carousel { scroll-behavior: smooth; } }
+  @media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">jeu<small>Board game rental</small></div>
+  <input type="text" id="search-input" placeholder="Search games..." aria-label="Search games" autocomplete="off">
+  <nav aria-label="Pages">
+    <span class="nav-welcome">Welcome, demo user</span>
+    <button data-go="browse">Games</button>
+    <button data-go="rentals">My rentals (<span id="count">0</span>)</button>
+    <button data-go="admin">Admin</button>
+  </nav>
+</header>
+<p class="demo">A school project. Unfortunately I lost the original database with everything in it, so this is just a glimpse of what it was. Demo: nothing is saved.</p>
+
+<div id="browse">
+  <section id="filters">
+    <div class="section-head"><button class="link-btn" id="toggle-filters" aria-expanded="false" aria-controls="filter-content">▼ Filters</button><button class="link-btn" id="clear" hidden>Clear search and filters</button></div>
+    <div id="filter-content" hidden>
+      <h3>Filter by Category</h3>
+      <div id="category-filters" class="filters-grid"></div>
+      <h3>Filter by Players</h3>
+      <div class="ranges">
+        <label>Min: <input type="range" id="min-players" min="1" max="8" value="1"><output></output></label>
+        <label>Max: <input type="range" id="max-players" min="1" max="8" value="8"><output></output></label>
+      </div>
+      <h3>Filter by Game Time (min)</h3>
+      <div class="ranges">
+        <label>Min: <input type="range" id="min-duration" min="0" max="180" step="5" value="0"><output></output></label>
+        <label>Max: <input type="range" id="max-duration" min="0" max="180" step="5" value="180"><output></output></label>
+      </div>
+    </div>
+  </section>
+  <div id="rows"></div>
+</div>
+<main class="panel" id="page" hidden></main>
+<footer>School project made by a team of three, 2025. The original ran on Node, Express and MySQL.</footer>
+<div id="toast" role="status"></div>
+
+<script type="module">
+const $ = (s) => document.querySelector(s)
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt()};`)
+
+// title, year, players, minutes, age, stock, categories, cover [picture, background, main, light], description
+const games = [
+  ['Catan', 1995, 3, 4, 60, 120, 10, 3, 'Strategy,Family', ['hexes', '#2f7fb5', '#e0a33a', '#f6dfa4'], 'Trade wood, brick and wheat with your neighbours to settle an island.'],
+  ['Ticket to Ride', 2004, 2, 5, 30, 60, 8, 2, 'Family', ['rails', '#7a3b2e', '#e9c46a', '#fff1d0'], 'Collect train cards and link cities across North America.'],
+  ['Carcassonne', 2000, 2, 5, 30, 45, 7, 2, 'Family,Tile laying', ['meeple', '#4f8a3c', '#f4d35e', '#2c5a24'], 'Lay tiles to build a medieval landscape, then claim its cities and roads.'],
+  ['Pandemic', 2008, 2, 4, 45, 45, 8, 2, 'Cooperative,Strategy', ['globe', '#173b57', '#3f88c5', '#ff6b5e'], 'Work together to stop four diseases before they spread everywhere.'],
+  ['7 Wonders', 2010, 3, 7, 30, 30, 10, 2, 'Strategy,Card game', ['pyramid', '#d98f3d', '#f3d08b', '#a65f22'], 'Lead an ancient city through three ages, one card at a time.'],
+  ['Azul', 2017, 2, 4, 30, 45, 8, 3, 'Tile laying,Family', ['tiles', '#1d5fa8', '#f5f7fb', '#f2a541'], 'Pick coloured tiles to decorate the walls of a royal palace.'],
+  ['Dixit', 2008, 3, 6, 30, 30, 8, 2, 'Party,Card game', ['moon', '#4b3b7c', '#f7e3a1', '#8f7cc9'], 'Give a clue about your picture card that is neither too clear nor too odd.'],
+  ['Codenames', 2015, 2, 8, 15, 15, 14, 3, 'Party', ['cards', '#7f1d2b', '#e9ecef', '#2b6cb0'], 'One word from your spymaster should point to several words on the table.'],
+  ['Splendor', 2014, 2, 4, 30, 30, 10, 2, 'Card game,Family', ['gem', '#3b1f4f', '#48bfa3', '#c8f4e8'], 'Collect gems and build up a jeweller\'s business.'],
+  ['Dominion', 2008, 2, 4, 30, 30, 13, 2, 'Card game,Strategy', ['cards', '#365b3a', '#f1e3bf', '#b9862f'], 'Start with ten plain cards and buy better ones to build your deck.'],
+  ['Wingspan', 2019, 1, 5, 40, 70, 10, 2, 'Strategy,Card game', ['bird', '#a9d6e5', '#2a6f97', '#f4a259'], 'Attract birds to your wildlife reserve and chain their powers.'],
+  ['Terraforming Mars', 2016, 1, 5, 120, 120, 12, 1, 'Strategy', ['planet', '#1b1730', '#d1603d', '#f0a06c'], 'Raise the heat, the oxygen and the oceans until Mars can be lived on.'],
+  ['Scythe', 2016, 1, 5, 90, 115, 14, 1, 'Strategy', ['gear', '#6a6f4c', '#d8c99b', '#8c2f22'], 'Farmers and giant machines share an alternate 1920s Europe.'],
+  ['Gloomhaven', 2017, 1, 4, 60, 120, 14, 1, 'Cooperative,Strategy', ['sword', '#22262e', '#c9d1d9', '#b5762f'], 'Play cards to fight through a long campaign of dungeons.'],
+  ['King of Tokyo', 2011, 2, 6, 30, 30, 8, 2, 'Party,Family', ['dice', '#1f7a5c', '#1a1a1a', '#9be564'], 'Roll dice as a giant monster and try to stay in Tokyo.'],
+  ['Love Letter', 2012, 2, 4, 20, 20, 10, 3, 'Card game', ['heart', '#8e1f3c', '#f6c6cf', '#e8486b'], 'A tiny bluffing game: sixteen cards and one letter to deliver.'],
+  ['Small World', 2009, 2, 5, 40, 80, 8, 2, 'Strategy,Family', ['meeple', '#c4622d', '#fbe8b0', '#7a3514'], 'Conquer a crowded map, then drop your people for fresh ones.'],
+  ['Power Grid', 2004, 2, 6, 120, 120, 12, 1, 'Strategy', ['bolt', '#24384a', '#ffd23f', '#5c7c94'], 'Buy power plants, bid against rivals and light up the most cities.'],
+  ['Patchwork', 2014, 2, 2, 15, 30, 8, 2, 'Two players,Tile laying', ['tiles', '#b5566b', '#fbe9d0', '#5b8e7d'], 'Fit fabric pieces together to sew the best quilt.'],
+  ['Jaipur', 2009, 2, 2, 30, 30, 12, 2, 'Two players,Card game', ['gem', '#c8772a', '#d7263d', '#ffd9a0'], 'Trade spices, silk and camels faster than the other merchant.'],
+  ['7 Wonders Duel', 2015, 2, 2, 30, 30, 10, 2, 'Two players,Strategy', ['pyramid', '#2a5d78', '#e8d5a3', '#17394b'], 'The two-player 7 Wonders, with cards drafted from a shared pyramid.'],
+  ['Hanabi', 2010, 2, 5, 25, 25, 8, 2, 'Cooperative,Card game', ['firework', '#141a3c', '#ffca3a', '#ff595e'], 'Build a firework show while everyone but you can see your cards.'],
+  ['Forbidden Island', 2010, 2, 4, 30, 30, 10, 2, 'Cooperative,Family', ['waves', '#7cc6c3', '#14697a', '#e3b96f'], 'Grab four treasures and escape before the island sinks.'],
+  ['The Crew', 2019, 2, 5, 20, 20, 10, 2, 'Cooperative,Card game', ['planet', '#0d2440', '#5f9ea8', '#e4eef0'], 'Win the right tricks together, almost without talking.'],
+  ['Betrayal at House on the Hill', 2004, 3, 6, 60, 60, 12, 1, 'Cooperative,Party', ['house', '#3c2a4d', '#15101d', '#f5b83d'], 'Explore a haunted house until one of you turns traitor.'],
+  ['Takenoko', 2011, 2, 4, 45, 45, 8, 2, 'Family,Tile laying', ['bamboo', '#cfe8b9', '#4b9b46', '#2d6a34'], 'Grow the emperor\'s bamboo faster than his panda can eat it.'],
+  ['Kingdomino', 2016, 2, 4, 15, 20, 8, 2, 'Family,Tile laying', ['dice', '#d4a72c', '#fff8e1', '#7a4b12'], 'Dominoes, but every match grows your kingdom.'],
+  ['Root', 2018, 2, 4, 60, 90, 10, 1, 'Strategy', ['leaf', '#e8d8b7', '#c8553d', '#6b2d1f'], 'Cats, birds and rebels fight for the forest, each with their own rules.'],
+  ['Everdell', 2018, 1, 4, 40, 80, 13, 2, 'Strategy,Card game', ['leaf', '#3d6b58', '#f0b75e', '#9c5a1f'], 'Build a woodland town for small animals before winter comes.'],
+  ['Cascadia', 2021, 1, 4, 30, 45, 10, 2, 'Tile laying,Family', ['mountains', '#f3c98b', '#356859', '#f7f4ea'], 'Match habitats and wildlife from the Pacific Northwest.'],
+  ['Ark Nova', 2021, 1, 4, 90, 150, 14, 1, 'Strategy', ['bamboo', '#e9b872', '#3a7d44', '#1f4d2b'], 'Plan a modern zoo that supports conservation projects.'],
+  ['Heat: Pedal to the Metal', 2022, 1, 6, 30, 60, 10, 2, 'Family', ['flag', '#c1272d', '#111111', '#ffffff'], 'Push your 1960s racing car hard, but not enough to overheat.'],
+].map(([title, year, minP, maxP, minT, maxT, age, stock, cats, cover, text], id) => ({ id, title, year, minP, maxP, minT, maxT, age, stock, cats: cats.split(','), cover, text }))
+
+// === Covers: drawn here, no box art ===
+const times = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('')
+const hex = (x, y, r, fill) => `<path fill="${fill}" d="M${[0, 1, 2, 3, 4, 5].map((i) => { const a = Math.PI / 3 * i + Math.PI / 6; return (x + r * Math.cos(a)).toFixed(1) + ' ' + (y + r * Math.sin(a)).toFixed(1) }).join('L')}Z"/>`
+const LEAF = 'M0 -40C30 -20 30 20 0 44C-30 20 -30 -20 0 -40Z'
+const art = {
+  hexes: (a, b) => [[100, 70], [64, 70], [136, 70], [82, 39], [118, 39], [82, 101], [118, 101]].map(([x, y], i) => hex(x, y, 19, i % 3 ? a : b)).join(''),
+  rails: (a, b) => `<path d="M-10 118C60 110 50 40 110 46S170 20 215 24" fill="none" stroke="${b}" stroke-width="26" stroke-dasharray="4 9"/><path d="M-10 118C60 110 50 40 110 46S170 20 215 24" fill="none" stroke="${a}" stroke-width="12"/><circle cx="46" cy="93" r="11" fill="${b}"/><circle cx="156" cy="34" r="11" fill="${b}"/>`,
+  meeple: (a, b) => [[52, 84, .8, b], [148, 84, .8, b], [100, 74, 1.25, a]].map(([x, y, s, f]) => `<path transform="translate(${x} ${y}) scale(${s})" fill="${f}" d="M0 -36a12 12 0 0 1 11 17c12 3 25 8 25 15 0 6-10 7-17 6 4 10 9 18 14 28H6L0 18-6 30h-27c5-10 10-18 14-28-7 1-17 0-17-6 0-7 13-12 25-15A12 12 0 0 1 0-36Z"/>`).join(''),
+  globe: (a, b) => `<circle cx="100" cy="70" r="50" fill="${a}"/><g fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="2"><ellipse cx="100" cy="70" rx="22" ry="50"/><path d="M50 70h100M57 45h86M57 95h86"/></g><path d="M66 52L104 42 132 74 92 98Z" fill="none" stroke="${b}" stroke-width="3"/><g fill="${b}"><circle cx="66" cy="52" r="7"/><circle cx="104" cy="42" r="5"/><circle cx="132" cy="74" r="8"/><circle cx="92" cy="98" r="6"/></g>`,
+  pyramid: (a, b) => `<circle cx="152" cy="36" r="15" fill="${a}"/><path fill="${a}" d="M92 24L28 120H92Z"/><path fill="${b}" d="M92 24L92 120H156Z"/><path fill="${a}" d="M150 74L120 120h30Z"/><path fill="${b}" d="M150 74v46h32Z"/>`,
+  tiles: (a, b) => times(24, (i) => { const x = i % 6 * 34 + 1, y = Math.floor(i / 6) * 34 + 4; return `<rect x="${x}" y="${y}" width="30" height="30" rx="3" fill="${(i * 7) % 5 < 3 ? a : b}"/><path d="M${x + 15} ${y + 5}l10 10-10 10-10-10Z" fill="${(i * 7) % 5 < 3 ? b : a}" opacity=".8"/>` }),
+  moon: (a, b) => `<path fill="${a}" d="M112 20a48 48 0 1 0 34 78A52 52 0 0 1 112 20Z"/><g fill="${a}"><circle cx="152" cy="40" r="4"/><circle cx="170" cy="70" r="3"/><circle cx="34" cy="34" r="3"/></g><path fill="${b}" d="M0 122c14-22 40-22 52-6 14-22 46-20 56 0 16-18 44-16 52 0 12-10 30-8 40 4v20H0Z"/>`,
+  cards: (a, b) => [-26, -9, 9, 26].map((r, i) => `<g transform="rotate(${r} 100 150)"><rect x="76" y="26" width="48" height="74" rx="6" fill="${a}" stroke="rgba(0,0,0,.35)"/><circle cx="100" cy="63" r="13" fill="${i % 2 ? b : '#8b8f98'}"/></g>`).join(''),
+  gem: (a, b) => [[46, 88, .55], [156, 88, .55], [100, 72, 1.1]].map(([x, y, s]) => `<g transform="translate(${x} ${y}) scale(${s})"><path fill="${a}" d="M-24 -36H24L44 -12 0 44-44 -12Z"/><path fill="${b}" d="M-24 -36L-14 -12H-44ZM24 -36L44 -12H14ZM-14 -12H14L0 44Z" opacity=".75"/></g>`).join(''),
+  bird: (a, b) => `<path d="M20 112C70 100 130 116 186 98" fill="none" stroke="#6b4a2f" stroke-width="6" stroke-linecap="round"/><path fill="${a}" d="M58 104C40 106 28 112 18 122 34 78 74 34 118 34c20 0 32 12 32 28 0 28-34 48-92 42Z"/><path fill="${b}" d="M148 52l24 8-22 8ZM96 100c26-2 50-16 53-38-20 8-46 16-53 38Z"/><circle cx="130" cy="52" r="4" fill="#fff"/>`,
+  planet: (a, b) => `<g fill="#fff"><circle cx="30" cy="30" r="2"/><circle cx="172" cy="28" r="2"/><circle cx="160" cy="112" r="2"/><circle cx="24" cy="98" r="1.5"/></g><circle cx="100" cy="70" r="42" fill="${a}"/><circle cx="86" cy="56" r="9" fill="${b}" opacity=".6"/><circle cx="116" cy="84" r="13" fill="${b}" opacity=".6"/><path d="M61 88C24 106 22 116 52 110 90 104 170 66 172 48 173 40 156 44 140 50" fill="none" stroke="${b}" stroke-width="5"/>`,
+  gear: (a, b) => `<g fill="${a}">${times(10, (i) => `<rect x="92" y="14" width="16" height="22" rx="2" transform="rotate(${i * 36} 100 70)"/>`)}<circle cx="100" cy="70" r="42"/></g><circle cx="100" cy="70" r="26" fill="${b}"/><circle cx="100" cy="70" r="9" fill="${a}"/>`,
+  sword: (a, b) => [40, -40].map((r) => `<g transform="rotate(${r} 100 74)"><path fill="${a}" d="M100 6l8 14v66H92V20Z"/><rect x="78" y="86" width="44" height="8" rx="3" fill="${b}"/><rect x="95" y="94" width="10" height="26" rx="4" fill="${b}"/></g>`).join(''),
+  dice: (a, b) => [[56, 40, -12, [[14, 14], [30, 30], [46, 46]]], [112, 50, 14, [[14, 14], [46, 14], [30, 30], [14, 46], [46, 46]]]].map(([x, y, r, dots]) => `<g transform="translate(${x - 14} ${y - 4}) rotate(${r} 30 30)"><rect width="60" height="60" rx="11" fill="${a}"/>${dots.map(([u, v]) => `<circle cx="${u}" cy="${v}" r="6" fill="${b}"/>`).join('')}</g>`).join(''),
+  heart: (a, b) => `<rect x="40" y="30" width="120" height="80" rx="5" fill="${a}"/><path d="M40 34L100 78 160 34" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="3"/><path fill="${b}" d="M100 98C70 78 74 56 88 56c7 0 12 6 12 10 0-4 5-10 12-10 14 0 18 22-12 42Z"/>`,
+  bolt: (a, b) => `<g fill="${b}">${[[14, 70], [40, 50], [66, 84], [120, 80], [146, 44], [172, 66]].map(([x, y]) => `<rect x="${x - 10}" y="${y}" width="22" height="90"/>`).join('')}</g><path fill="${a}" d="M112 10L66 78h28l-12 52 54-72h-32Z"/>`,
+  firework: (a, b) => [[70, 56, 38, a], [140, 74, 28, b]].map(([x, y, r, f]) => `<g stroke="${f}" stroke-width="4" stroke-linecap="round" fill="${f}">${times(12, (i) => `<path d="M${x} ${y - r * .4}V${y - r}" transform="rotate(${i * 30} ${x} ${y})"/>`)}<circle cx="${x}" cy="${y}" r="4"/></g>`).join(''),
+  waves: (a, b) => `<path fill="${b}" d="M40 100C60 60 84 72 100 48c14 26 44 14 62 52Z"/><path d="M100 50V22l24 9-24 9" fill="#fff" stroke="#fff" stroke-width="2"/>${[90, 106].map((y, i) => `<path fill="${a}" opacity="${i ? 1 : .6}" d="M${-20 - i * 18} ${y}${times(7, () => 'q18 -16 36 0 ')}V150H-40Z"/>`).join('')}`,
+  house: (a, b) => `<circle cx="154" cy="36" r="18" fill="${b}" opacity=".9"/><path fill="${a}" d="M0 122q100-26 200 0v20H0ZM58 118V62L48 64 84 26l14 15V20h10v32l14 14H112v52Z"/><g fill="${b}"><rect x="70" y="66" width="10" height="14"/><rect x="92" y="66" width="10" height="14"/><rect x="80" y="94" width="13" height="22"/></g>`,
+  bamboo: (a, b) => [40, 78, 122, 164].map((x, i) => `<g fill="${a}">${times(5, (k) => `<rect x="${x - 7}" y="${k * 32 - i * 9}" width="14" height="29" rx="4"/>`)}</g><path fill="${b}" transform="translate(${x + 18} ${40 + i % 3 * 24}) rotate(70) scale(.42)" d="${LEAF}"/>`).join(''),
+  leaf: (a, b) => [[50, 78, -30, .8, b], [152, 80, 34, .8, b], [100, 68, 0, 1.25, a]].map(([x, y, r, s, f]) => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})"><path fill="${f}" d="${LEAF}"/><path d="M0 -26V52M0 0l13 -9M0 0l-13 -9M0 18l13 -9M0 18l-13 -9" stroke="rgba(0,0,0,.3)" stroke-width="2.5" fill="none"/></g>`).join(''),
+  mountains: (a, b) => `<circle cx="50" cy="38" r="15" fill="${b}"/><path fill="${a}" opacity=".6" d="M-10 140L56 52l60 88Z"/><path fill="${a}" d="M50 140L122 30l80 110Z"/><path fill="${b}" d="M122 30l21 29-11 -4-9 9-9-9-11 5Z"/>`,
+  flag: (a, b) => `<g transform="rotate(-10 100 70)">${times(40, (i) => `<rect x="${32 + i % 8 * 17}" y="${26 + Math.floor(i / 8) * 17}" width="17" height="17" fill="${(i + Math.floor(i / 8)) % 2 ? a : b}"/>`)}<rect x="24" y="18" width="8" height="118" rx="3" fill="${b}"/></g>`,
+}
+const cover = ({ cover: [pic, bg, a, b] }) => `<svg class="cover" viewBox="0 0 200 140" aria-hidden="true"><rect width="200" height="140" fill="${bg}"/>${art[pic](a, b)}</svg>`
+
+// === State: only in memory ===
+const ME = 'demo user', day = (n) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d }
+const fmt = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+const byTitle = (t) => games.find((g) => g.title === t)
+const rentals = []
+const rent = (user, game, from, days) => { game.stock--; rentals.push({ user, game, from: day(from), due: day(from + days), status: 'ongoing' }) }
+rent('demo user 2', byTitle('Terraforming Mars'), -5, 14)
+rent('demo user 3', byTitle('Azul'), -9, 7)
+const ongoing = (user) => rentals.filter((r) => r.status === 'ongoing' && (!user || r.user === user))
+const PRICES = [['1 Week', 7, '$5.99'], ['2 Weeks', 14, '$8.99'], ['1 Month', 30, '$14.99']]
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+const span = (a, b) => a === b ? a : `${a}-${b}`
+const facts = (g) => `${span(g.minP, g.maxP)} players · ${span(g.minT, g.maxT)} min`
+
+let toastTimer
+function say(text) {
+  $('#toast').textContent = text
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { $('#toast').textContent = '' }, 5000)
+}
+
+// === Browse ===
+let showAll = false
+const range = (id) => +$('#' + id).value
+const picked = () => [...$('#category-filters').querySelectorAll(':checked')].map((c) => c.value)
+const isFiltered = () => $('#search-input').value.trim() !== '' || picked().length > 0 || [...document.querySelectorAll('input[type=range]')].some((i) => i.value !== i.defaultValue)
+
+function found() {
+  const q = $('#search-input').value.trim().toLowerCase(), cats = picked()
+  return games.filter((g) => (g.title + ' ' + g.text).toLowerCase().includes(q)
+    && (!cats.length || g.cats.some((c) => cats.includes(c)))
+    && g.minP <= range('max-players') && g.maxP >= range('min-players')
+    && g.minT <= range('max-duration') && g.maxT >= range('min-duration'))
+}
+const card = (g) => `<button class="card" data-game="${g.id}">${cover(g)}<strong>${esc(g.title)}</strong><span>${esc(g.text)}</span><span class="facts">${facts(g)}${g.stock < 1 ? '<br><span class="out">Out of stock</span>' : ''}</span></button>`
+const row = (id, title, list, grid, extra = '') => `<section class="carousel-section" id="${id}"><div class="section-head"><h2>${title}</h2>${extra}</div><div class="carousel-wrapper"><div class="carousel${grid ? ' grid' : ''}">${list.map(card).join('')}</div>${grid || list.length < 2 ? '' : `<button class="carousel-btn left" data-scroll="-1" aria-label="${title}: scroll left">&#8249;</button><button class="carousel-btn right" data-scroll="1" aria-label="${title}: scroll right">&#8250;</button>`}</div></section>`
+
+function renderBrowse() {
+  const list = found(), filtered = isFiltered(), kept = {}
+  for (const s of $('#rows').children) kept[s.id] = s.querySelector('.carousel')?.scrollLeft
+  $('#clear').hidden = !filtered
+  if (filtered) {
+    $('#rows').innerHTML = list.length ? row('results', `${plural(list.length, 'game')} found`, list, true) : '<p class="empty" role="status">No games found. Try fewer filters.</p>'
+    return
+  }
+  // As in the original SQL, "best sellers" are counted from returned rentals: none until something comes back.
+  const sold = new Map()
+  for (const r of rentals) if (r.status === 'returned') sold.set(r.game, (sold.get(r.game) ?? 0) + 1)
+  const best = [...sold].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([g]) => g)
+  $('#rows').innerHTML = row('featured', 'Featured Games', list, showAll, `<button class="link-btn" id="show-all" aria-pressed="${showAll}">${showAll ? 'Show as a row' : `Show all ${games.length}`}</button>`)
+    + (best.length ? row('bestsellers', 'Best Sellers', best) : '')
+    + row('mostrecent', 'Most Recent Games', [...games].sort((a, b) => b.year - a.year).slice(0, 10))
+  for (const s of $('#rows').children) if (kept[s.id]) s.querySelector('.carousel').scrollTo({ left: kept[s.id], behavior: 'instant' })
+}
+function renderCategories() {
+  const on = picked()
+  $('#category-filters').innerHTML = [...new Set(games.flatMap((g) => g.cats))].sort().map((c) => `<label><input type="checkbox" value="${esc(c)}"${on.includes(c) ? ' checked' : ''}>${esc(c)}</label>`).join('')
+}
+function syncRanges(changed) {
+  for (const k of ['players', 'duration']) {
+    const lo = $('#min-' + k), hi = $('#max-' + k)
+    if (+lo.value > +hi.value) (changed === lo ? hi : lo).value = changed === lo ? lo.value : hi.value
+    for (const i of [lo, hi]) i.nextElementSibling.textContent = i.value
+  }
+}
+const filterChanged = () => { if (view !== 'browse') go('browse', false); renderBrowse() }
+$('#search-input').oninput = filterChanged
+$('#filter-content').oninput = (e) => { syncRanges(e.target); filterChanged() }
+$('#toggle-filters').onclick = (e) => {
+  const open = $('#filter-content').hidden
+  $('#filter-content').hidden = !open
+  e.currentTarget.setAttribute('aria-expanded', open)
+  e.currentTarget.textContent = open ? '▲ Filters' : '▼ Filters'
+}
+$('#clear').onclick = () => {
+  $('#search-input').value = ''
+  for (const i of document.querySelectorAll('#filters input')) i.type === 'checkbox' ? i.checked = false : i.value = i.defaultValue
+  syncRanges(); renderBrowse(); $('#search-input').focus()
+}
+
+// === Pages ===
+const td = (label, html) => `<td data-label="${label}">${html}</td>`
+const due = (r) => r.due < day(0) ? `<span class="late">${fmt(r.due)} (late)</span>` : fmt(r.due)
+function table(list, withUser) {
+  const heads = [...(withUser ? ['User'] : []), 'Game', 'Rented On', 'Due', 'Action']
+  return `<table><thead><tr>${heads.map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${list.map((r) => `<tr>${withUser ? td('User', r.user) : ''}${td('Game', esc(r.game.title))}${td('Rented On', fmt(r.from))}${td('Due', due(r))}${td('Action', `<button class="return-btn" data-return="${rentals.indexOf(r)}" aria-label="Return ${esc(r.game.title)}">Return</button>`)}</tr>`).join('')}</tbody></table>`
+}
+const field = (label, name, attrs, wide) => `<label${wide ? ' class="wide"' : ''}>${label}<input name="${name}" ${attrs}></label>`
+const pages = {
+  detail: (g) => {
+    const mine = ongoing(ME).find((r) => r.game === g)
+    return `<button class="link-btn" data-go="browse">← Back</button><div class="detail"><div>${cover(g)}</div><div>
+      <h1 tabindex="-1">${esc(g.title)}</h1><p>${esc(g.text)}</p>
+      <dl><dt>Players</dt><dd>${span(g.minP, g.maxP)}</dd><dt>Game time</dt><dd>${span(g.minT, g.maxT)} min</dd><dt>Age</dt><dd>${g.age}+</dd><dt>Published</dt><dd>${g.year}</dd>${g.cats.length ? `<dt>Category</dt><dd>${esc(g.cats.join(', '))}</dd>` : ''}<dt>In stock</dt><dd>${g.stock}</dd></dl>
+      <div class="rental-options"><h2 id="opt">Rental Options</h2>${mine
+        ? `<p>You are renting this game. Due: ${fmt(mine.due)}</p><button class="return-btn" data-return="${rentals.indexOf(mine)}">Return</button>`
+        : `<div role="radiogroup" aria-labelledby="opt">${PRICES.map(([n, d, p], i) => `<label><input type="radio" name="days" value="${d}"${i ? '' : ' checked'}>${n} - ${p}</label>`).join('')}</div><button class="rent-btn" data-rent="${g.id}"${g.stock < 1 ? ' disabled' : ''}>${g.stock < 1 ? 'Out of stock' : 'Rent Now'}</button>`}</div>
+      <div class="user-reviews"><h2>User Reviews</h2><p>No reviews yet.</p></div></div></div>`
+  },
+  rentals: () => {
+    const list = ongoing(ME), past = rentals.filter((r) => r.user === ME && r.status === 'returned')
+    return `<h1 tabindex="-1">My rentals</h1>${list.length ? table(list) : '<p>No current rentals.</p><button class="blue-btn" data-go="browse">Browse games</button>'}${past.length ? `<section><h2>Returned</h2><p>${past.map((r) => esc(r.game.title)).join(', ')}</p></section>` : ''}`
+  },
+  admin: () => {
+    const list = ongoing()
+    return `<h1 tabindex="-1">Currently Rented Games</h1>${list.length ? table(list, true) : '<p>No ongoing rentals.</p>'}
+      <section><h2>Add or modify a game</h2><form id="game-form" autocomplete="off">
+      <label class="wide">Game<select name="pick"><option value="">Add New Game</option>${games.map((g) => `<option value="${g.id}">${esc(g.title)}</option>`).join('')}</select></label>
+      ${field('Title', 'title', 'required pattern=".*\\S.*" maxlength="60"', true)}
+      <label class="wide">Description<textarea name="text" rows="2" required maxlength="200"></textarea></label>
+      ${field('Categories, separated by commas', 'cats', 'maxlength="80"', true)}
+      ${field('Minimum age', 'age', 'type="number" min="1" max="99" required')}${field('Stock', 'stock', 'type="number" min="0" max="99" required')}
+      ${field('Min Players', 'minP', 'type="number" min="1" max="8" required')}${field('Max Players', 'maxP', 'type="number" min="1" max="8" required')}
+      ${field('Min Playtime (min)', 'minT', 'type="number" min="1" max="180" required')}${field('Max Playtime (min)', 'maxT', 'type="number" min="1" max="180" required')}
+      ${field('Publication Year', 'year', 'type="number" min="1900" max="2100" required')}
+      <div class="wide"><button class="blue-btn">Add Game</button></div></form></section>`
+  },
+}
+let view = 'browse', opened = null, scrollBack = 0
+function go(name, focus = true, game) {
+  if (view === 'browse' && name !== 'browse') scrollBack = scrollY
+  view = name
+  $('#toast').textContent = ''
+  $('#browse').hidden = name !== 'browse'
+  $('#page').hidden = name === 'browse'
+  $('#count').textContent = ongoing(ME).length
+  for (const b of document.querySelectorAll('nav button')) b.dataset.go === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')
+  if (name === 'browse') {
+    $('#page').innerHTML = ''
+    renderBrowse()
+    if (!focus) return
+    scrollTo(0, scrollBack)
+    if (opened) $(`#${opened.row} [data-game="${opened.id}"]`)?.focus({ preventScroll: true })
+    opened = null
+  } else {
+    $('#page').innerHTML = pages[name](game)
+    scrollTo(0, 0)
+    if (focus) $('#page h1').focus({ preventScroll: true })
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button')
+  if (!b) return
+  const d = b.dataset
+  if (d.go) go(d.go)
+  else if (d.scroll) b.parentNode.querySelector('.carousel').scrollBy({ left: d.scroll * Math.max(236, b.parentNode.clientWidth * .7) })
+  else if (b.id === 'show-all') { showAll = !showAll; renderBrowse(); $('#show-all').focus() }
+  else if (d.game) { opened = { row: b.closest('section').id, id: d.game }; go('detail', true, games[d.game]) }
+  else if (d.rent) {
+    const g = games[d.rent]
+    if (g.stock < 1) return
+    rent(ME, g, 0, +$('[name=days]:checked').value)
+    go('detail', true, g)
+    say('Game rented successfully!')
+  } else if (d.return) {
+    const r = rentals[d.return]
+    if (r.status !== 'ongoing') return
+    r.status = 'returned'; r.game.stock++
+    go(view, true, r.game)
+    say(`Game returned: ${r.game.title}`)
+  }
+})
+document.addEventListener('change', (e) => {
+  const f = e.target.form
+  if (f?.id !== 'game-form' || e.target.name !== 'pick') return
+  const id = e.target.value, g = games[id]
+  f.reset(); f.elements.pick.value = id
+  if (g) for (const k of ['title', 'text', 'cats', 'age', 'stock', 'minP', 'maxP', 'minT', 'maxT', 'year']) f.elements[k].value = k === 'cats' ? g.cats.join(', ') : g[k]
+  f.querySelector('button').textContent = g ? 'Save Changes' : 'Add Game'
+})
+document.addEventListener('input', (e) => {
+  const f = e.target.form
+  if (f?.id === 'game-form') for (const k of ['P', 'T']) f.elements['max' + k].setCustomValidity('')
+})
+document.addEventListener('submit', (e) => {
+  e.preventDefault()
+  const f = e.target, v = Object.fromEntries(new FormData(f)), old = games[v.pick]
+  for (const k of ['P', 'T']) if (+v['max' + k] < +v['min' + k]) {
+    f.elements['max' + k].setCustomValidity('Must not be lower than the minimum.')
+    f.elements['max' + k].reportValidity()
+    return
+  }
+  const g = old ?? { id: games.length, cover: ['meeple', '#3498db', '#ffffff', '#1b5e8c'] }
+  if (!old) games.push(g)
+  Object.assign(g, { title: v.title.trim(), text: v.text.trim(), cats: [...new Set(v.cats.split(',').map((c) => c.trim()).filter(Boolean))] })
+  for (const k of ['age', 'stock', 'minP', 'maxP', 'minT', 'maxT', 'year']) g[k] = +v[k]
+  renderCategories()
+  go('admin')
+  say(old ? 'Game updated successfully!' : 'Game added!')
+})
+
+renderCategories(); syncRanges(); go('browse', false)
+</script>
+</body>
+</html>

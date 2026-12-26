@@ -119,6 +119,7 @@ export function giants(onRoar: (who: 'worm' | 'ape') => void) {
       mount.rotation.y += off * (1 - Math.exp(-2.2 * dt))
       fire.uniforms.look.value.set(clamp(off * 1.6, -1, 1), clamp((bike.y - at.y) / 40, -1, 0.4))
       aim.rotation.x = Math.atan2(at.y - bike.y, Math.hypot(dx, dz))
+      beam.visible = bike.y > -2 // son rayon ne traverse pas le sol
     })
   }
 

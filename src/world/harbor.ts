@@ -7,12 +7,13 @@ import { QUAY, WATER } from './terrain'
 import { canvasTexture } from './texture'
 import { groundHeight } from './world'
 
-/** Des conteneurs... Docker. Baleine et nom sur toute la face, en peinture mate et passée : aucune lumière propre. */
+/** Des conteneurs... Docker. Juste la baleine, au milieu, en peinture mate et passée : aucune lumière propre. */
 function dockerPaint() {
   const W = 1024, H = 222
   const t = canvasTexture(W, H, (c) => {
     c.fillStyle = '#1d3f78'; c.fillRect(0, 0, W, H)
     c.fillStyle = 'rgba(0,5,30,.32)'; for (let x = 0; x < W; x += 26) c.fillRect(x, 0, 9, H)
+    c.translate(W / 2 - 219, 0)
     c.fillStyle = '#8fa6c8'
     // Les caisses sur le dos : 1, 3 puis 4
     const s = 27, gap = 5, x0 = 112, y0 = 88
@@ -24,8 +25,6 @@ function dockerPaint() {
     c.bezierCurveTo(352, 120, 336, 128, 314, 127); c.bezierCurveTo(290, 180, 240, 202, 178, 202)
     c.bezierCurveTo(112, 202, 76, 176, 78, 122); c.fill()
     c.fillStyle = '#1d3f78'; c.beginPath(); c.arc(142, 154, 7, 0, 7); c.fill()
-    c.fillStyle = '#8fa6c8'; c.font = '700 176px "Chakra Petch", sans-serif'; c.textBaseline = 'middle'
-    c.fillText('docker', 410, 112, 560)
   })
   return new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 })
 }
@@ -303,7 +302,7 @@ export function harbor(onRoar: () => void, onBlast: (x: number, z: number) => vo
     let clock = 0, awake = false, yaw = Math.PI
     const cold = new THREE.Color(0x1b3a58), hot = glow(NEON.cyan, 2.8)
     ticks.push((t, dt, bike) => {
-      const near = bike.z > 176
+      const near = bike.z > 176 && bike.y > -2
       if (near && !awake) clock = 5
       if (!near) volley = 0
       awake = near
@@ -320,6 +319,13 @@ export function harbor(onRoar: () => void, onBlast: (x: number, z: number) => vo
       jaw.rotation.x = damp(jaw.rotation.x, breath || volley > 0 ? 0.55 : 0.08 + Math.max(0, Math.sin(t * 0.7)) * 0.12, 8, dt)
       beam.visible = breath; beam.scale.set(0.8 + Math.sin(t * 47) * 0.2, 0.8 + Math.cos(t * 41) * 0.2, 1)
     })
+  }
+
+  // Les deux cales du catamaran : un portique dans l'eau et des chevrons qui montrent la pente
+  for (const [s, c] of [[-1, 276], [1, 311]]) {
+    for (const z of [c - 9, c + 9]) lines.push({ a: [s * 88, WATER - 0.5, z], b: [s * 88, 7, z], color: glow(NEON.acid, 2.2), w: 0.16 })
+    lines.push({ a: [s * 88, 7, c - 9], b: [s * 88, 7, c + 9], color: glow(NEON.acid, 2.2), w: 0.16 })
+    for (const x of [74, 79, 84]) for (const e of [-1, 1]) lines.push({ a: [s * x, WATER + 0.12, c + e * 3.4], b: [s * (x + 3), WATER + 0.12, c], color: glow(NEON.acid, 1.8), w: 0.16 })
   }
 
   // Bouées lumineuses dans la baie

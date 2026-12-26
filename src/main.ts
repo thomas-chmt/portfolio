@@ -14,7 +14,7 @@ import { Portals } from './world/portals'
 import { GhostChase } from './world/chase'
 import { projectAt } from './world/projects'
 import { Discoveries, zones } from './world/zones'
-import { describe, openCard, popFinds, setFinds, showCard, showFinale, setScore, setSpeed, showPlace, showTrick, toggleHelp } from './hud'
+import { describe, onTalkClick, openCard, showTalk, talkCount, popFinds, setFinds, showCard, showFinale, showNote, setScore, setSpeed, showPlace, showTrick, toggleHelp } from './hud'
 import { inGame } from './arcade'
 import { input, listen } from './input'
 import { NeonRenderer } from './render'
@@ -45,7 +45,29 @@ const prev = new THREE.Vector3(), pos = new THREE.Vector3()
 const score = new Score(), finds = new Discoveries()
 let teleported = false
 let project: ReturnType<typeof projectAt> = null
-let acc = 0, helpOpen = true, ridden = 0, time = 0
+let acc = 0, helpOpen = false, ridden = 0, time = 0
+
+/** L'accueil : quelques phrases au départ, une seule fois, tant qu'on reste sur la place. */
+const LINE = 4.6
+let line = -1, lineLeft = 1.1
+function say(n: number) { line = n; lineLeft = LINE; showTalk(n) }
+function welcome(dt: number) {
+  if (line >= talkCount) return
+  if (Math.hypot(pos.x - spawns[0].x, pos.z - spawns[0].z) > 26) { say(talkCount); return }
+  if ((lineLeft -= dt) <= 0) say(line + 1)
+}
+onTalkClick(() => say(line + 1))
+
+/** Le mot d'entrée de la salle d'arcade : à chaque arrivée, mais pas deux fois en une minute. */
+const NOTE = 9
+let inPark = false, noteLeft = 0, noteAgain = 0
+function parkNote(dt: number) {
+  const inside = pos.y < (inPark ? -6 : -12)
+  noteAgain -= dt
+  if (inside && !inPark && noteAgain <= 0) { noteLeft = NOTE; noteAgain = 60; showNote(true) }
+  if (noteLeft > 0 && ((noteLeft -= dt) <= 0 || !inside)) { noteLeft = 0; showNote(false) }
+  inPark = inside
+}
 
 /** Durée de la scène de mort dans le tunnel, puis de la réouverture de l'iris. */
 const DEATH = 2.35, REOPEN = 0.45
@@ -65,7 +87,6 @@ function goTo(i: number) {
   const s = spawns[i]
   bike.spawn(s.x, s.z, s.yaw)
   sync()
-  showPlace(s.name)
 }
 
 bike.onLand = (l) => {
@@ -86,8 +107,9 @@ bike.onEvent = (e) => {
     showTrick('Loop!')
   } else {
     sound[e]()
-    if (e === 'portal' || e === 'splash') teleported = true
-    if (e === 'splash') { score.reset(); showTrick('Splash!') }
+    if (e === 'portal') teleported = true
+    if (e === 'splash') { showTrick('Splash!') }
+    if (e === 'ashore') showTrick('Ashore!')
   }
 }
 ghost.onEnter = (on) => { model.munching = on; chase.swing = on ? 0.27 : 0 }
@@ -111,6 +133,11 @@ world.setBlast((x, z) => {
   if (d < 45) sound.blast(1 - d / 60)
   if (d < 3.8 && bike.launch(12)) { score.add(300); sound.trick(score.combo); showTrick('Blasted!') }
 })
+world.setGame((what) => {
+  score.add(what === 'dunk' ? 500 : 300)
+  sound.trick(score.combo)
+  showTrick(what === 'dunk' ? 'Slam dunk!' : 'Crunch!')
+})
 world.setRoar((who) => sound.roar(who))
 score.onBank = (total, record) => { if (record) showPlace(`New record: ${total.toLocaleString('en-US')}`) }
 finds.onFind = () => {
@@ -122,6 +149,7 @@ setFinds(finds.count, zones.length)
 listen((code) => {
   const digit = /^(?:Digit|Numpad)(\d)$/.exec(code)
   if (digit) goTo((+digit[1] + 9) % 10) // la touche 0 est la dixième
+  if (code === 'KeyG') goTo(spawns.findIndex((s) => s.name === 'The arcade'))
   if (code === 'KeyR') { bike.respawn(); sync() }
   if (code === 'KeyM') showPlace(sound.toggle() ? 'Sound off' : 'Sound on')
   if (code === 'KeyE') openCard()
@@ -169,11 +197,13 @@ function advance(real: number) {
   } else if (reopen > 0 || !iris.hidden) setIris(1 - (reopen = Math.max(0, reopen - dt)) / REOPEN)
   world.follow(pos)
   world.tick((time += dt), dt, pos, chase.camera.position)
+  welcome(dt)
   score.update(dt, bike.grounded)
   setScore(score)
   finds.update(bike)
   const facing = projectAt(bike.x, bike.y, bike.z)
   if (facing !== project) showCard((project = facing)?.project ?? null)
+  parkNote(dt)
   const s = facing?.screen, dir = bike.yaw
   chase.gaze = !!s && bike.grounded && bike.crashed <= 0 && Math.sin(dir) * Math.sin(s.ry) + Math.cos(dir) * Math.cos(s.ry) < -0.6
   sound.update(bike, input.forward, dt)

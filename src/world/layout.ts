@@ -1,6 +1,6 @@
 import type { Dir, Solid } from './solids'
 import { seeded } from './math'
-import { PASS_X, terrainHeight, trailAt } from './terrain'
+import { HALL, PASS_X, SHAFTS, shaftHeight, terrainHeight, trailAt } from './terrain'
 
 /**
  * Plan de la map (unités = mètres, y = altitude).
@@ -119,7 +119,7 @@ export function loopPoint(a: number, x = LOOP.x) {
 export const PORTALS = { z: -20, gates: [{ x: -41.5, to: { x: -98, z: -70, yaw: 0 } }, { x: 42, to: { x: -4, z: -171, yaw: 1.3 } }] }
 export interface Pad { x: number; y: number; z: number; r: number; power: number }
 export const pads: Pad[] = [
-  { x: 17, y: 0, z: 13, r: 2, power: 14 }, { x: -34, y: 0, z: 54, r: 2, power: 14 }, { x: -76, y: 0, z: 80, r: 2.2, power: 15 },
+  { x: -26, y: 0, z: 8, r: 2, power: 14 }, { x: -34, y: 0, z: 54, r: 2, power: 14 }, { x: -76, y: 0, z: 80, r: 2.2, power: 15 },
   { x: 8, y: 0, z: 62, r: 2.2, power: 15 }, { x: -55, y: 6, z: -30, r: 2, power: 13 }, { x: 64, y: 0, z: 8, r: 2, power: 14 },
 ]
 export interface Boost { x0: number; x1: number; z0: number; z1: number; y: number; dir: Dir; speed: number }
@@ -264,6 +264,68 @@ export const KAIJU = { x: -48, z: 330 }
   for (const c of CRANES) for (const x of [c.x - 7, c.x + 7]) for (const dz of [-5, 5]) add('box', [x - 0.5, x + 0.5], [c.z + dz - 0.5, c.z + dz + 0.5], 0, c.h, 0, '+x', { hidden: true })
   for (const s of [-1, 1]) add('box', [WHEEL.x + s * 6.3 - 0.4, WHEEL.x + s * 6.3 + 0.4], [WHEEL.z - 2.8, WHEEL.z + 2.8], 0, 2, 0, '+x', { hidden: true })
 }
+// --- La salle d'arcade, sous la ville ----------------------------------------
+// Son plan a ses propres coordonnées : la rue y va vers +x. `toHall` les tourne d'un quart de tour et les descend au fond.
+export const HALL_AT = { x: 38, z: -66 }
+export const toHall = (x: number, z: number) => ({ x: HALL_AT.x - z, z: HALL_AT.z + x })
+const HALL_DIR: Record<Dir, Dir> = { '+x': '+z', '-x': '-z', '+z': '-x', '-z': '+x' }
+function put(kind: Solid['kind'], x: [number, number], z: [number, number], base: number, top: number, color: number, dir: Dir = '+x', extra: Partial<Solid> = {}) {
+  const a = toHall(x[0], z[1]), b = toHall(x[1], z[0])
+  add(kind, [a.x, b.x], [a.z, b.z], base + HALL.floor, top + HALL.floor, color, HALL_DIR[dir], extra)
+}
+export const PARK = {
+  gate: 112, road: 24,
+  /** Abscisse et hauteur de chaque tuyau ; `frame` : ceux qui tiennent l'écran. */
+  pipes: { z: -15, list: [[120, 5], [134, 8], [148, 4], [187, 7]] as [number, number][], frame: [158.6, 177.4] },
+}
+/** Panier : anneau, et plan du panneau. */
+export const HOOP = { x: 135, y: 4.9, z: 79, r: 2.5, board: 84 }
+export const RACK = { x: 176, z: 93, cell: 1.65, base: 6.2 }
+export const SNAKE = {
+  y: 4, head: { x: 177, z: 42 }, apple: { x: 177, y: 7, z: 56 },
+  pillars: [[145, 37], [153, 17], [153, 34], [165, 13], [179, 13], [175, 34]],
+}
+{
+  // Les deux rampes, au pied du grand escalier et sur le port : un parapet sur trois côtés, et des bandes pour remonter sans effort
+  for (const s of SHAFTS) {
+    const { x0, x1, top, foot, open } = s, down = foot > top ? 1 : -1, back = open + down * 0.4
+    const side: [number, number] = [Math.min(top, back), Math.max(top, back)]
+    add('box', [x0 - 0.4, x0], side, 0, 0.9, C.coral); add('box', [x1, x1 + 0.4], side, 0, 0.9, C.coral)
+    add('box', [x0, x1], [Math.min(open, back), Math.max(open, back)], 0, 0.9, C.coral)
+    const lane: [number, number] = down > 0 ? [x1 - 4.6, x1 - 0.8] : [x0 + 0.8, x0 + 4.6]
+    for (let d = 3; d < Math.abs(foot - top) - 5; d += 6) {
+      const a = top + down * d, b = a + down * 5
+      boosts.push({ x0: lane[0], x1: lane[1], z0: Math.min(a, b), z1: Math.max(a, b), y: shaftHeight(s, (a + b) / 2), dir: down > 0 ? '-z' : '+z', speed: 13 })
+    }
+  }
+  // Le serpent : on monte par la queue, on suit le corps au-dessus de la rue, et la tête saute vers la pomme
+  const A = 0x1d7a4e, B = 0x2a9c62, y = SNAKE.y, body = { thick: 0.7 }
+  put('ramp', [124, 140], [36, 42], 0, y, A, '+x')
+  let n = 0
+  const run = (x0: number, x1: number, z0: number, z1: number) => put('box', [x0, x1], [z0, z1], y - 0.7, y, n++ % 2 ? A : B, '+x', body)
+  run(140, 146, 36, 42); run(146, 152, 36, 42); run(152, 158, 36, 42)
+  for (let z = 30; z >= 12; z -= 6) run(152, 158, z, z + 6)
+  for (let x = 158; x < 180; x += 5.5) run(x, x + 5.5, 12, 18)
+  for (let z = 18; z < 42; z += 6) run(174, 180, z, z + 6)
+  run(172, 182, 42, 46)
+  put('kick', [173, 181], [46, 50], y, y + 1.2, C.coral, '+z', { pow: 1.6, thick: 0.7 })
+  for (const [x, z] of SNAKE.pillars) put('box', [x - 0.4, x + 0.4], [z - 0.4, z + 0.4], 0, y - 0.7, 0, '+x', { hidden: true })
+  // Le panier : élan, tremplin, et le panneau en l'air
+  put('kick', [HOOP.x - 3, HOOP.x + 3], [62, 70], 0, 3, C.yellow, '+z', { pow: 1.6 })
+  put('box', [HOOP.x - 7.5, HOOP.x + 7.5], [HOOP.board, HOOP.board + 0.6], 4, 12.2, 0, '+x', { hidden: true, thick: 7 })
+  for (const s of [-6.5, 6.5]) put('box', [HOOP.x + s - 0.5, HOOP.x + s + 0.5], [HOOP.board + 1.1, HOOP.board + 2.1], 0, 11, 0, '+x', { hidden: true })
+  // Une table devant le Puissance 4
+  put('ramp', [158, 166], [72, 78], 0, 1.8, C.wood, '+x'); put('box', [166, 176], [72, 78], 0, 1.8, C.park); put('ramp', [176, 188], [72, 78], 0, 1.8, C.wood, '-x')
+  const half = RACK.cell * 3.5 + 0.4
+  put('box', [RACK.x - half, RACK.x + half], [RACK.z - 0.7, RACK.z + 0.7], 0, 16.3, 0, '+x', { hidden: true })
+  for (const s of [-1, 1]) put('box', [PARK.gate - 1.5, PARK.gate + 1.5], [PARK.road + s * 9 - 1, PARK.road + s * 9 + 1], 0, 9, 0, '+x', { hidden: true })
+  for (const [x] of PARK.pipes.list) put('box', [x - 1.7, x + 1.7], [PARK.pipes.z - 1.7, PARK.pipes.z + 1.7], 0, 16.5, 0, '+x', { hidden: true })
+  put('box', [PARK.pipes.frame[0] - 0.9, PARK.pipes.frame[1] + 0.9], [-13.3, -11.8], 0, 8.4, 0, '+x', { hidden: true })
+  // Voler comme l'oiseau, de trampoline en trampoline
+  for (const x of [122, 137, 152]) pads.push({ ...toHall(x, -4), y: HALL.floor, r: 2.2, power: 9 })
+  const a = toHall(HOOP.x - 2, 61), b = toHall(HOOP.x + 2, 54)
+  boosts.push({ x0: a.x, x1: b.x, z0: a.z, z1: b.z, y: HALL.floor, dir: '-x', speed: 17 })
+}
 // Piles sous la réception et le pont
 export const pillars: { x: number; z: number; top: number }[] = []
 for (const z of [28, 38, 48, 58]) for (const x of [MEGA.x - 3.6, MEGA.x + 3.6]) pillars.push({ x, z, top: 10 - ((z - 25) / 41) * 5.5 - 0.8 })
@@ -306,15 +368,15 @@ obstacle(SPOTS.booth.x, SPOTS.booth.z, 0.65, 0.65, 2.8)
 obstacle(SPOTS.busStop.x + 0.3, SPOTS.busStop.z + 1.8, 0.3, 1, 0.6)
 for (const dx of [-6, 0, 6]) obstacle(SPOTS.billboard.x + dx, SPOTS.billboard.z + 0.35, 0.25, 0.25, 9)
 
-/** Le petit cimetière des vieux projets, au sud du skatepark. */
-export const GRAVES = [-17, -11].map((x) => ({ x, z: 90 }))
+/** Les tombes des projets jamais finis, au sud du skatepark (même ordre que `graves`). */
+export const GRAVES = [{ x: -14, z: 90 }, { x: -20, z: 90 }, { x: -8, z: 90 }, { x: -23, z: 97 }, { x: -17, z: 97 }, { x: -5, z: 97 }, { x: -11, z: 97 }]
 for (const g of GRAVES) obstacle(g.x, g.z, 1.1, 0.25, 2.6)
 
 /** Obstacles ronds : troncs et lampadaires. */
 export interface Post { x: number; z: number; y: number; r: number; kind: 'tree' | 'lamp'; scale: number }
 export const posts: Post[] = []
 for (const x of [-42, -10, 12, 40, 78]) posts.push({ x, z: -21.5, y: 6, r: 0.12, kind: 'lamp', scale: 1 })
-for (const x of [-70, -30, 12, 45, 66]) posts.push({ x, z: 20, y: 0, r: 0.12, kind: 'lamp', scale: 1 })
+for (const x of [-70, -30, 25, 45, 66]) posts.push({ x, z: 20, y: 0, r: 0.12, kind: 'lamp', scale: 1 })
 for (const [x, z] of planters) posts.push({ x, z, y: 6.6, r: 0.2, kind: 'tree', scale: 0.62 })
 {
   const rnd = seeded(7)
@@ -349,6 +411,11 @@ export const WORM = { x: -86, z: -118 }
 export const APE = { x: -111.7, y: 33, z: -49 }
 for (let i = posts.length - 1; i >= 0; i--) if (Math.hypot(posts[i].x - WORM.x, posts[i].z - WORM.z) < 11) posts.splice(i, 1)
 obstacle(WORM.x, WORM.z, 2.6, 2.6, 1.6)
+// Pas d'arbres sur les pentes où le catamaran remonte
+for (let i = posts.length - 1; i >= 0; i--) if (posts[i].kind === 'tree' && Math.abs(posts[i].x) > 84 && posts[i].z > 252) posts.splice(i, 1)
+
+// Lampadaires de la salle d'arcade
+for (const [x, z] of [[112, 48], [154, 60], [194, 60], [194, 2], [114, 90], [114, 4]]) posts.push({ ...toHall(x, z), y: HALL.floor, r: 0.12, kind: 'lamp', scale: 1 })
 
 export interface Spawn { name: string; x: number; z: number; yaw: number }
 export const spawns: Spawn[] = [
@@ -362,4 +429,5 @@ export const spawns: Spawn[] = [
   { name: 'The tunnel', x: -16, z: -8, yaw: Math.PI },
   { name: '88', x: -88, z: 26.9, yaw: Math.PI / 2 },
   { name: 'The harbour', x: PASS_X, z: 126, yaw: 0 },
+  { name: 'The arcade', x: 14, z: -8, yaw: 0 },
 ]

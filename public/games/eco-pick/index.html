@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eco-Pick</title>
+<link rel="icon" href="logo.png">
+<style>
+  /* Colours, spacing and class names come from the project's own stylesheet. A few tones are darker so text stays readable. */
+  :root { --primary-green: #2d5a27; --secondary-green: #4a7c59; --accent-green: #56751b; --light-green: #90c695; --bg-light: #f8fdf8; --bg-card: #fff; --text-dark: #2d3748; --text-light: #566274; --border: #e2e8f0; --field: #7f8b9c; --shadow: 0 4px 6px -1px rgba(0,0,0,.1); --shadow-lg: 0 20px 25px -5px rgba(0,0,0,.1); --grad: linear-gradient(135deg, var(--primary-green), var(--accent-green)); color-scheme: light; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { scrollbar-gutter: stable; }
+  body { font: 16px/1.6 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif; background: linear-gradient(135deg, var(--bg-light), #e8f5e8) fixed; color: var(--text-dark); min-height: 100vh; display: flex; flex-direction: column; -webkit-tap-highlight-color: transparent; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--primary-green); outline-offset: 3px; }
+  h1:focus { outline: none; }
+  .container { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+
+  #siteHeader { background: var(--bg-card); box-shadow: var(--shadow); position: sticky; top: 0; z-index: 100; border-bottom: 3px solid var(--primary-green); }
+  .header-inner { display: flex; justify-content: space-between; align-items: center; gap: 4px 16px; padding-top: 10px; padding-bottom: 10px; }
+  .logo { display: flex; align-items: center; gap: .5rem; min-height: 44px; background: none; border: 0; border-radius: 8px; font-size: 1.8rem; font-weight: 700; line-height: 1; color: var(--primary-green); }
+  .logo img { height: 46px; width: auto; }
+  nav { display: flex; gap: .25rem; }
+  nav button { min-height: 44px; padding: .5rem 1.1rem; background: none; border: 0; border-radius: 25px; font-weight: 500; white-space: nowrap; transition: background .3s, color .3s; }
+  nav button:hover { color: var(--primary-green); background: rgba(45,90,39,.1); }
+  nav button[aria-current] { color: var(--primary-green); background: rgba(45,90,39,.12); font-weight: 700; }
+  .demo { padding: 7px 20px; background: #e3f1e1; color: #26491f; font-size: .9rem; text-align: center; }
+
+  .btn { display: inline-block; min-height: 48px; padding: .6rem 2rem; border-radius: 50px; border: 2px solid var(--primary-green); font-weight: 600; transition: transform .3s, box-shadow .3s, background .3s, color .3s; }
+  .btn-primary { background: var(--grad); color: #fff; }
+  .btn-outline { background: transparent; color: var(--primary-green); }
+  .btn-outline:hover { background: var(--primary-green); color: #fff; }
+  .btn:not(:disabled):hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(45,90,39,.3); }
+  .btn:disabled { background: #e2e8f0; border-color: #e2e8f0; color: #566274; cursor: not-allowed; }
+  .btn-ghost { min-height: 44px; padding: .4rem 1.1rem; background: transparent; border: 2px solid var(--primary-green); color: var(--primary-green); border-radius: 25px; font-weight: 600; font-size: .9rem; }
+  .btn-ghost:hover { background: var(--primary-green); color: #fff; }
+
+  .hero { padding: 4rem 0; text-align: center; background: linear-gradient(135deg, var(--primary-green), var(--secondary-green)); color: #fff; }
+  .hero h1 { font-size: 3rem; line-height: 1.2; margin-bottom: 1rem; }
+  .hero p { font-size: 1.2rem; margin: 0 auto 2rem; max-width: 40em; }
+  .hero-cta { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; }
+  .hero .btn { background: #fff; color: var(--primary-green); border-color: #fff; }
+  .hero .btn-outline { background: transparent; color: #fff; }
+  .hero .btn-outline:hover { background: #fff; color: var(--primary-green); }
+  .hero :focus-visible { outline-color: #fff; }
+  .features { padding-top: 3rem; padding-bottom: 1rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 2rem; }
+  .feature, .product, .order-card, .panel, .categories-container { background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px; box-shadow: var(--shadow); }
+  .feature { padding: 2rem; text-align: center; }
+  .feature h2 { font-size: 1.4rem; margin-bottom: .75rem; color: var(--primary-green); }
+  .feature p { color: var(--text-light); }
+
+  main { flex: 1; }
+  .page { padding-top: 2rem; padding-bottom: 1rem; }
+  .page-title { width: fit-content; margin: 0 auto 2rem; padding-bottom: 12px; font-size: 2.5rem; line-height: 1.2; font-weight: 700; text-align: center; color: var(--primary-green); background: linear-gradient(var(--primary-green), var(--accent-green)) center bottom / 100px 4px no-repeat; }
+  .search-section { max-width: 600px; margin: 0 auto 1.5rem; position: relative; }
+  .search-section::after { content: "🔍"; position: absolute; right: 1.4rem; top: 50%; transform: translateY(-50%); pointer-events: none; }
+  .search-input { width: 100%; height: 48px; padding: 0 3.4rem 0 1.5rem; border: 2px solid var(--field); border-radius: 50px; background: #fff; }
+  .search-input::placeholder { color: var(--text-light); opacity: 1; }
+  .categories-container { display: flex; flex-wrap: wrap; gap: .75rem; justify-content: center; padding: 1.1rem; margin-bottom: 1rem; }
+  .cat-btn { min-height: 44px; padding: .5rem 1.4rem; border: 2px solid var(--border); background: var(--bg-light); border-radius: 25px; font-weight: 500; transition: border-color .3s; }
+  .cat-btn:hover { border-color: var(--primary-green); }
+  .cat-btn[aria-pressed=true] { background: var(--grad); color: #fff; border-color: var(--primary-green); }
+  .found { text-align: center; color: var(--text-light); margin-bottom: 1rem; }
+
+  .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 2rem; }
+  .product { display: flex; flex-direction: column; overflow: hidden; border-top: 4px solid var(--accent-green); transition: transform .3s, box-shadow .3s; }
+  .product:hover { transform: translateY(-5px); box-shadow: var(--shadow-lg); }
+  .open { flex: 1; display: flex; flex-direction: column; border: 0; background: none; text-align: left; }
+  .open:focus-visible, .add-btn:focus-visible { outline-offset: -5px; }
+  .add-btn:focus-visible { outline-color: #fff; }
+  .art { display: block; width: 100%; height: 190px; }
+  .product-details { display: flex; flex-direction: column; flex: 1; padding: 1.2rem 1.4rem; }
+  .product-details strong { font-size: 1.25rem; font-weight: 600; line-height: 1.3; margin-bottom: .4rem; }
+  .product-details span { color: var(--text-light); line-height: 1.5; }
+  .product-details .price { margin-top: auto; padding-top: .8rem; }
+  .price { font-size: 1.2rem; font-weight: 700; color: var(--primary-green) !important; }
+  .add-btn { width: 100%; min-height: 52px; background: var(--grad); color: #fff; border: 0; font-weight: 600; }
+  .add-btn:hover { background: linear-gradient(135deg, var(--secondary-green), var(--primary-green)); }
+
+  .link-btn { min-height: 44px; margin-bottom: .5rem; background: none; border: 0; color: var(--primary-green); font-weight: 600; }
+  .link-btn:hover { text-decoration: underline; }
+  .panel { padding: 1.75rem; margin-bottom: 1.5rem; }
+  .detail { display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; padding: 0; }
+  .detail .art { height: 100%; min-height: 340px; }
+  .detail > div { padding: 2.25rem; }
+  .detail h1 { font-size: 2.2rem; line-height: 1.2; color: var(--primary-green); margin: .4rem 0 .75rem; }
+  .detail .cat { color: var(--text-light); font-weight: 600; }
+  .detail .price { margin: 1rem 0; font-size: 1.7rem; }
+  .detail .btn { margin: 0 .5rem .5rem 0; }
+
+  .empty { text-align: center; padding: 3rem 1.5rem; }
+  .empty h2 { margin-bottom: .5rem; }
+  .empty p { color: var(--text-light); margin-bottom: 1.5rem; }
+  .empty i { display: block; font: 4rem/1.2 system-ui; margin-bottom: .5rem; }
+
+  .rows { list-style: none; }
+  .cart-row { display: flex; align-items: center; gap: 1rem; padding: .9rem 0; border-bottom: 1px solid var(--border); }
+  .rows .art { width: 84px; height: 70px; flex: none; border-radius: 10px; }
+  .cart-row .name { flex: 1; min-width: 0; }
+  .name strong { display: block; line-height: 1.3; } .name span { color: var(--text-light); font-size: .95rem; }
+  .quantity-control { display: flex; align-items: center; }
+  .quantity-control button { width: 44px; height: 44px; border: 2px solid var(--primary-green); border-radius: 50%; background: #fff; color: var(--primary-green); font-size: 1.3rem; line-height: 1; font-weight: 700; }
+  .quantity-control button:hover:not(:disabled) { background: #e3f1e1; }
+  .quantity-control button:disabled { border-color: var(--border); color: #8a94a3; cursor: not-allowed; }
+  .quantity-control output { min-width: 3.6em; text-align: center; font-weight: 600; }
+  .sub { min-width: 4.6em; text-align: right; font-weight: 700; color: var(--primary-green); }
+  .cart-summary { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; padding-top: 1.25rem; }
+  #cart-total { font-size: 1.7rem; font-weight: 700; color: var(--primary-green); }
+
+  .checkout-steps { list-style: none; display: flex; gap: .75rem; margin-bottom: 1.5rem; }
+  .step { flex: 1; display: flex; align-items: center; gap: .6rem; padding: .6rem 1rem; background: var(--bg-card); border: 2px solid var(--border); border-radius: 50px; color: var(--text-light); line-height: 1.25; }
+  .circle { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--border); color: var(--text-dark); display: grid; place-items: center; font-weight: 700; }
+  .step.active { background: var(--grad); border-color: var(--primary-green); color: #fff; font-weight: 600; }
+  .step.active .circle { background: #fff; color: var(--primary-green); }
+  .step.completed { background: #dcefdc; border-color: var(--light-green); color: var(--primary-green); }
+  .step.completed .circle { background: var(--primary-green); color: #fff; }
+  .panel h2 { color: var(--primary-green); font-size: 1.5rem; line-height: 1.3; margin-bottom: 1rem; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: .3rem 1.25rem; margin-bottom: 1rem; }
+  dt { color: var(--text-light); } dd { font-weight: 600; }
+  fieldset { border: 0; margin-bottom: 1.5rem; min-width: 0; }
+  legend { font-weight: 600; margin-bottom: .6rem; }
+  .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: .6rem; }
+  .choices label { position: relative; display: grid; place-items: center; min-height: 48px; padding: .3rem; text-align: center; line-height: 1.3; background: var(--bg-light); border: 2px solid var(--field); border-radius: 15px; font-weight: 500; cursor: pointer; }
+  .choices input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: inherit; }
+  .choices label:hover { border-color: var(--primary-green); }
+  .choices label:has(:checked) { background: var(--primary-green); border-color: var(--primary-green); color: #fff; }
+  .choices label:has(:focus-visible) { outline: 3px solid var(--primary-green); outline-offset: 3px; }
+  .choices label:has(:disabled) { background: #eef1f4; border-color: var(--border); color: #6a7482; text-decoration: line-through; cursor: not-allowed; }
+  .actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+  .note { color: var(--text-light); margin-bottom: 1rem; }
+
+  .success-message { background: #eaf7ee; border: 2px solid #48a868; border-radius: 20px; padding: 1.75rem; margin-bottom: 1.5rem; text-align: center; color: #1f5a37; }
+  .success-message h2 { font-size: 1.6rem; margin-bottom: .4rem; }
+  .order-card { padding: 1.5rem; margin-bottom: 1.5rem; }
+  .order-card h2 { font-size: 1.4rem; color: var(--accent-green); margin-bottom: .75rem; }
+  .order-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: .75rem; padding-top: 1.1rem; border-top: 2px solid var(--border); }
+  .order-items li { display: flex; align-items: center; gap: 1rem; padding: .75rem; background: var(--bg-light); border: 1px solid var(--border); border-radius: 15px; }
+  .narrow { max-width: 900px; margin: 0 auto; }
+
+  #toast { pointer-events: none; position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 200; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 32px); padding: 8px 20px; min-height: 48px; background: #1d3b19; color: #fff; border-radius: 12px; box-shadow: 0 8px 25px rgba(0,0,0,.3); font-weight: 500; }
+  #toast:empty { visibility: hidden; }
+  #toast button { pointer-events: auto; min-height: 44px; padding: 0 8px; background: none; border: 0; color: #c9f0b8; font-weight: 700; text-decoration: underline; }
+  #toast button:focus-visible { outline-color: #fff; outline-offset: -2px; }
+  .footer { background: var(--primary-green); color: #fff; text-align: center; padding: 1.5rem 0; margin-top: 2rem; }
+
+  @media (max-width: 768px) {
+    .header-inner { flex-direction: column; padding: 6px 8px 4px; }
+    .logo { font-size: 1.4rem; } .logo img { height: 34px; }
+    nav { width: 100%; }
+    nav button { flex: 1; padding: 2px; font-size: .88rem; line-height: 1.3; border-radius: 12px; }
+    nav span { display: block; font-size: 1.1rem; }
+    .demo { padding: 6px 14px; font-size: .85rem; }
+    .container { padding-left: 14px; padding-right: 14px; }
+    .page { padding-top: 1.25rem; }
+    .page-title { font-size: 1.8rem; margin-bottom: 1.25rem; }
+    .hero { padding: 2.5rem 0; } .hero h1 { font-size: 2.1rem; } .hero p { font-size: 1.05rem; }
+    .features { gap: 1rem; padding-top: 1.25rem; } .feature { padding: 1.4rem; }
+    .categories-container { padding: .75rem; gap: .5rem; } .cat-btn { padding: .4rem .95rem; }
+    .product-grid { gap: 1rem; }
+    .detail { grid-template-columns: 1fr; } .detail .art { height: 220px; min-height: 0; } .detail > div { padding: 1.4rem; }
+    .panel:not(.detail), .order-card { padding: 1.1rem; }
+    .cart-row { display: grid; grid-template-columns: 84px 1fr auto; gap: .6rem .9rem; }
+    .cart-row .sub { grid-area: 1 / 3; min-width: 0; }
+    .cart-row .quantity-control { grid-area: 2 / 1 / auto / 3; }
+    .step { flex-direction: column; border-radius: 16px; padding: .5rem .25rem; gap: .25rem; text-align: center; font-size: .85rem; }
+    .choices { grid-template-columns: repeat(3, 1fr); font-size: .9rem; }
+    .order-items { grid-template-columns: 1fr; }
+    .actions .btn { flex: 1 1 100%; }
+  }
+  @media (max-height: 500px) { #siteHeader { position: static; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header id="siteHeader"><div class="container header-inner">
+  <button class="logo" data-go="home" aria-label="Eco-Pick, home"><img src="logo.png" alt="" width="90" height="160">Eco-Pick</button>
+  <nav aria-label="Pages">
+    <button data-go="home"><span>🏠</span> Home</button>
+    <button data-go="products"><span>🛍️</span> Products</button>
+    <button data-go="cart"><span>🛒</span> Cart (<b id="cart-count">0</b>)</button>
+    <button data-go="orders"><span>📦</span> Orders</button>
+  </nav>
+</div></header>
+<p class="demo">A school project, rebuilt as a demo: sample products, no real orders, nothing is saved.</p>
+<main id="main"></main>
+<div id="toast" role="status"></div>
+<footer class="footer"><div class="container"><p>© 2025 Eco-Pick. Building a sustainable future, one product at a time. 🌱</p></div></footer>
+
+<script>
+const $ = (s) => document.querySelector(s)
+
+// === Sample catalogue ===
+// The real products lived in the project's database, not in its code: these ones, and their drawings, are made up for the demo.
+const leaf = (x, y, r, c = '#5b9a3c') => `<path transform="translate(${x} ${y}) rotate(${r})" d="M0 0C8-16 28-18 40-8 32 8 14 12 0 0Z" fill="${c}"/>`
+const ART = {
+  carrot: ['#fdebd3', `${[-26, 4, 34].map((r, i) => `<g transform="rotate(${r} 150 105)"><path d="M137 72C135 60 165 60 163 72L153 158Q150 166 147 158Z" fill="${['#ef8b2c', '#f59a3d', '#e67d1e'][i]}"/><path d="M141 88h10M148 106h9M145 124h7" stroke="#c9640f" stroke-width="3" stroke-linecap="round"/><path d="M150 64C140 46 138 38 141 28M150 64C150 46 151 38 151 24M150 64C160 46 162 38 160 28" fill="none" stroke="#4f8f36" stroke-width="6" stroke-linecap="round"/></g>`).join('')}`],
+  apple: ['#fbe3e0', `<path d="M150 74C128 54 92 66 92 106c0 36 26 62 44 58 8-2 20-2 28 0 18 4 44-22 44-58 0-40-36-52-58-32Z" fill="#d8453a"/><path d="M108 100c0-14 8-22 18-24" fill="none" stroke="#f0988f" stroke-width="7" stroke-linecap="round"/><path d="M150 76c0-16 4-26 12-34" fill="none" stroke="#6b4423" stroke-width="7" stroke-linecap="round"/>${leaf(158, 56, 0)}`],
+  pumpkin: ['#fdeccb', `<g fill="#ee8b22" stroke="#c96a10" stroke-width="4"><ellipse cx="106" cy="114" rx="36" ry="44"/><ellipse cx="194" cy="114" rx="36" ry="44"/><ellipse cx="126" cy="114" rx="34" ry="49"/><ellipse cx="174" cy="114" rx="34" ry="49"/><ellipse cx="150" cy="114" rx="27" ry="52"/></g><path d="M142 66c0-16-2-22-10-30l16-6c8 10 10 20 10 36Z" fill="#5d7f35"/>${leaf(160, 58, 14)}`],
+  lentils: ['#f8e2d6', `<ellipse cx="150" cy="92" rx="72" ry="24" fill="#b4472a"/>${[[104, 88], [124, 80], [146, 76], [168, 80], [190, 86], [116, 98], [138, 92], [160, 94], [182, 99], [150, 106], [128, 107], [172, 108]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="11" ry="7" fill="#e2744f"/>`).join('')}<path d="M74 92h152c0 44-32 70-76 70s-76-26-76-70Z" fill="#6f8f6a"/><path d="M78 108h144" stroke="#8fae89" stroke-width="6"/>`],
+  honey: ['#fdf1c9', `<rect x="104" y="62" width="92" height="104" rx="18" fill="#efa72a"/><rect x="112" y="70" width="12" height="60" rx="6" fill="#fbd27a"/><rect x="100" y="36" width="100" height="28" rx="8" fill="#7a5a33"/><rect x="116" y="92" width="68" height="46" rx="6" fill="#fff6dc"/><path d="M150 98l14 8v16l-14 8-14-8v-16Z" fill="#efa72a"/>`],
+  oil: ['#eef3d6', `<path d="M134 34h32v34c0 12 22 16 22 40v50c0 6-4 10-10 10h-56c-6 0-10-4-10-10v-50c0-24 22-28 22-40Z" fill="#8fa52f"/><rect x="132" y="18" width="36" height="22" rx="5" fill="#5b4a2c"/><rect x="112" y="108" width="76" height="40" fill="#fbfbea"/><ellipse cx="143" cy="129" rx="12" ry="9" fill="#5f7a22"/>${leaf(152, 126, -12)}`],
+  brush: ['#e2f0ee', `<g transform="rotate(-24 150 100)"><rect x="140" y="92" width="118" height="20" rx="10" fill="#c99a62"/><circle cx="244" cy="102" r="4" fill="#e2f0ee"/><path d="M68 108h84l6 40H62Z" fill="#f3e3c3"/><path d="M78 112l-4 34M94 112l-2 34M110 112v34M126 112l2 34M142 112l4 34" stroke="#d3bb8b" stroke-width="4"/><rect x="60" y="82" width="100" height="32" rx="14" fill="#b58449"/></g>`],
+  jar: ['#e1eef6', `<rect x="102" y="58" width="96" height="108" rx="16" fill="#f7fcff" stroke="#8fb4c8" stroke-width="5"/><path d="M107 106h86v44c0 7-5 12-12 12h-62c-7 0-12-5-12-12Z" fill="#dcc08d"/>${[[122, 118], [144, 124], [166, 117], [182, 130], [128, 140], [152, 145], [174, 148]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6" fill="#b99557"/>`).join('')}<rect x="98" y="34" width="104" height="26" rx="8" fill="#9aa7af"/><path d="M116 72v26" stroke="#fff" stroke-width="8" stroke-linecap="round"/>`],
+  tote: ['#e8f3e1', `<path d="M118 74c0-54 64-54 64 0" fill="none" stroke="#c9b88f" stroke-width="9"/><path d="M88 70h124l10 96H78Z" fill="#f4ead0" stroke="#d6c69f" stroke-width="4"/>${leaf(126, 130, -30)}<path d="M126 130l-9 12" stroke="#5b9a3c" stroke-width="5" stroke-linecap="round"/>`],
+  soap: ['#ece6f5', `<rect x="78" y="82" width="144" height="70" rx="26" fill="#a78fd0"/><rect x="78" y="74" width="144" height="66" rx="26" fill="#c3aee6"/><rect x="100" y="90" width="100" height="34" rx="15" fill="none" stroke="#a78fd0" stroke-width="4"/><g fill="#fff" stroke="#c3aee6" stroke-width="3"><circle cx="206" cy="60" r="15"/><circle cx="230" cy="42" r="9"/><circle cx="182" cy="48" r="8"/></g>`],
+  toothbrush: ['#e0f1ea', `<g transform="rotate(-32 150 100)"><rect x="56" y="104" width="196" height="16" rx="8" fill="#d2a86c"/><rect x="58" y="76" width="50" height="30" rx="4" fill="#fff"/><path d="M68 76v28M78 76v28M88 76v28M98 76v28" stroke="#9fd0bd" stroke-width="5"/></g>`],
+  shampoo: ['#fbe6ee', `<ellipse cx="150" cy="146" rx="84" ry="18" fill="#e3c08f"/><ellipse cx="150" cy="140" rx="84" ry="16" fill="#f0d5ab"/><path d="M98 104v24c0 12 24 20 52 20s52-8 52-20v-24Z" fill="#d67f9f"/><ellipse cx="150" cy="104" rx="52" ry="21" fill="#eda3bd"/><g fill="#fff" stroke="#eda3bd" stroke-width="3"><circle cx="132" cy="72" r="13"/><circle cx="158" cy="58" r="18"/><circle cx="184" cy="78" r="9"/></g>`],
+}
+const CATEGORIES = ['Fruit & Vegetables', 'Pantry', 'Home', 'Bathroom']
+const products = [
+  ['carrot', 0, 'Carrots', 2.2, 'kg', 'Loose carrots, sold by weight. Bring your own bag.'],
+  ['lentils', 1, 'Red Lentils', 3.8, 'kg', 'Sold in bulk, without packaging. They cook in about 15 minutes.'],
+  ['brush', 2, 'Dish Brush', 4.9, '', 'A wooden handle and plant bristles, for pots and plates.'],
+  ['soap', 3, 'Lavender Soap', 4.5, '', 'A solid bar for hands and body, with a lavender scent.'],
+  ['apple', 0, 'Red Apples', 2.9, 'kg', 'Crisp and sweet, good raw or in a tart.'],
+  ['honey', 1, 'Flower Honey', 7.5, '', 'A 500 g glass jar. Keep the jar and use it again.'],
+  ['jar', 2, 'Glass Storage Jar', 6.2, '', 'One litre, with a tight lid. Handy for food bought in bulk.'],
+  ['toothbrush', 3, 'Bamboo Toothbrush', 3.2, '', 'A bamboo handle with medium bristles.'],
+  ['pumpkin', 0, 'Pumpkin', 3.5, '', 'One small pumpkin, for a soup for four.'],
+  ['oil', 1, 'Olive Oil', 9.8, '', 'A 75 cl glass bottle, for cooking and salads.'],
+  ['tote', 2, 'Cotton Tote Bag', 5, '', 'A strong shopping bag that folds into a pocket.'],
+  ['shampoo', 3, 'Solid Shampoo', 7.9, '', 'A shampoo bar: no plastic bottle to throw away.'],
+].map(([art, cat, name, price, per, text], id) => ({ id, art, cat, name, price, per, text }))
+const art = (p) => `<svg class="art" viewBox="0 0 300 190" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect x="-300" y="-300" width="900" height="790" fill="${ART[p.art][0]}"/>${ART[p.art][1]}</svg>`
+const euro = (n) => `€${n.toFixed(2)}`
+const price = (p) => euro(p.price) + (p.per ? ` / ${p.per}` : '')
+const amount = (p, q) => p.per ? `${q} ${p.per}` : `${q}`
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+// === State, in memory only ===
+let cart = new Map(), orders = [], step = 1, pickDay = null, pickSlot = null
+let term = '', active = new Set(), view = 'home', openedProduct = null, scrollBack = 0
+const booked = new Set()
+const lines = () => [...cart].map(([id, q]) => ({ p: products[id], q }))
+const total = (list) => list.reduce((s, { p, q }) => s + p.price * q, 0)
+
+// === Pickup times: the project's own calendar settings ===
+// Monday to Friday, 08:00-12:00 and 13:00-17:30, every 30 minutes.
+const days = (() => {
+  const list = [], d = new Date()
+  d.setHours(0, 0, 0, 0)
+  while (list.length < 5) {
+    d.setDate(d.getDate() + 1)
+    const closed = ['1/1', '25/12'].includes(`${d.getDate()}/${d.getMonth() + 1}`)
+    if (d.getDay() % 6 && !closed) list.push(new Date(d))
+  }
+  return list
+})()
+const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+const SLOTS = [[480, 720], [780, 1050]].flatMap(([a, b]) => Array.from({ length: (b - a) / 30 }, (_, i) => a + i * 30))
+// A few times are already taken, so the calendar looks lived in.
+const taken = (day, m) => booked.has(`${day}-${m}`) || (days[day].getDate() * 7 + m / 30 * 5) % 4 === 0
+const dayName = (d, long) => d.toLocaleDateString('en-GB', { weekday: long ? 'long' : 'short', day: 'numeric', month: long ? 'long' : 'short' })
+
+let toastTimer
+function say(text, undo) {
+  const t = $('#toast')
+  t.textContent = text
+  if (undo) {
+    const b = document.createElement('button')
+    b.textContent = 'Undo'
+    b.onclick = () => { t.textContent = ''; undo() }
+    t.append(b)
+  }
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { t.textContent = '' }, undo ? 9000 : 4000)
+}
+const count = () => { $('#cart-count').textContent = [...cart.values()].reduce((a, b) => a + b, 0) }
+
+// === Pages ===
+const found = () => products.filter((p) => `${p.name} ${p.text}`.toLowerCase().includes(term.trim().toLowerCase()) && (!active.size || active.has(p.cat)))
+function renderGrid() {
+  const list = found()
+  $('#found').textContent = list.length ? plural(list.length, 'product') : ''
+  $('#products-container').innerHTML = list.map((p) => `<article class="product"><button class="open" data-product="${p.id}">${art(p)}<span class="product-details"><strong>${p.name}</strong><span>${p.text}</span><span class="price">${price(p)}</span></span></button><button class="add-btn" data-add="${p.id}" aria-label="Add ${p.name} to cart">Add to cart</button></article>`).join('')
+  $('#none').hidden = list.length > 0
+}
+const itemRow = ({ p, q }) => `<li class="cart-row">${art(p)}<div class="name"><strong>${p.name}</strong><span>${price(p)}</span></div>
+  <div class="quantity-control" role="group" aria-label="Quantity of ${p.name}"><button data-less="${p.id}" aria-label="Less"${q < 2 ? ' disabled' : ''}>−</button><output>${amount(p, q)}</output><button data-more="${p.id}" aria-label="More"${q > 98 ? ' disabled' : ''}>+</button></div>
+  <span class="sub">${euro(p.price * q)}</span><button class="btn-ghost" data-remove="${p.id}" aria-label="Remove ${p.name}">Remove</button></li>`
+const orderCard = (o) => `<article class="order-card"><h2>🧾 Order #${o.n}</h2>
+  <dl><dt>Status</dt><dd>Confirmed (demo)</dd><dt>Date</dt><dd>${o.date}</dd><dt>Pickup</dt><dd>${o.pickup}</dd><dt>Total</dt><dd>${euro(total(o.items))}</dd></dl>
+  <ul class="order-items rows">${o.items.map(({ p, q }) => `<li>${art(p)}<div class="name"><strong>${p.name}</strong><span>Quantity: ${amount(p, q)}<br>Subtotal: ${euro(p.price * q)}</span></div></li>`).join('')}</ul></article>`
+const stepper = (now) => `<ol class="checkout-steps">${['Order check', 'Pickup time', 'Confirmation'].map((t, i) => `<li class="step${i + 1 < now || now === 3 ? ' completed' : i + 1 === now ? ' active' : ''}"${i + 1 === now ? ' aria-current="step"' : ''}><span class="circle">${i + 1 < now || now === 3 ? '✓' : i + 1}</span>${t}</li>`).join('')}</ol>`
+const slotFields = () => `<fieldset><legend>Day</legend><div class="choices">${days.map((d, i) => `<label><input type="radio" name="day" value="${i}"${i === pickDay ? ' checked' : ''}><span>${dayName(d)}</span></label>`).join('')}</div></fieldset>
+  <fieldset><legend>Time on ${dayName(days[pickDay], true)}</legend><div class="choices">${SLOTS.map((m) => `<label><input type="radio" name="slot" value="${m}"${taken(pickDay, m) ? ' disabled' : ''}${m === pickSlot ? ' checked' : ''}><span>${hhmm(m)}</span></label>`).join('')}</div></fieldset>`
+
+const pages = {
+  home: () => `<section class="hero"><div class="container"><h1 tabindex="-1">Welcome to Eco-Pick</h1>
+    <p>Your green click and collect shop. Browse our sustainable catalog, fill your cart and choose when to pick it up.</p>
+    <div class="hero-cta"><button class="btn btn-primary" data-go="products">🛍️ View Products</button><button class="btn btn-outline" data-go="cart">🛒 View Cart</button></div></div></section>
+    <section class="container features">
+    <div class="feature"><h2>🔍 Smart Search</h2><p>Find exactly what you need: search the catalog by word, or filter it by category.</p></div>
+    <div class="feature"><h2>🛒 Seamless Shopping</h2><p>Intuitive cart management: change quantities, watch the total and book a pickup time.</p></div>
+    <div class="feature"><h2>⚙️ Admin Dashboard</h2><p>The school project also had pages to add products and set the opening hours. They are not in this demo.</p></div></section>`,
+  products: () => `<div class="container page"><h1 class="page-title" tabindex="-1">Our Eco-Friendly Products</h1>
+    <div class="search-section"><input type="text" id="search-input" class="search-input" placeholder="Search for a product…" aria-label="Search for a product" autocomplete="off"></div>
+    <div class="categories-container" role="group" aria-label="Categories">${CATEGORIES.map((c, i) => `<button class="cat-btn" data-cat="${i}" aria-pressed="${active.has(i)}">${c}</button>`).join('')}</div>
+    <p class="found" id="found" role="status"></p><div class="product-grid" id="products-container"></div>
+    <div class="empty" id="none" hidden><h2>No products found</h2><p>Try another word or category.</p><button class="btn btn-outline" id="reset">Show all products</button></div></div>`,
+  detail: () => {
+    const p = openedProduct
+    return `<div class="container page"><button class="link-btn" data-go="products">← Back to products</button><article class="panel detail">${art(p)}<div><p class="cat">${CATEGORIES[p.cat]}</p><h1 tabindex="-1">${p.name}</h1><p>${p.text}</p><p class="price">${price(p)}</p>
+      <button class="btn btn-primary" data-add="${p.id}">Add to cart</button><button class="btn btn-outline" data-go="cart">🛒 View Cart</button></div></article></div>`
+  },
+  cart: () => {
+    const list = lines()
+    if (!list.length) return `<div class="container page"><h1 class="page-title" tabindex="-1">My Cart</h1><div class="empty"><i aria-hidden="true">🛒</i><h2>Your cart is empty</h2><p>Add some products!</p><button class="btn btn-primary" data-go="products">🛍️ View Products</button></div></div>`
+    if (step === 1) return `<div class="container page narrow"><h1 class="page-title" tabindex="-1">My Cart</h1>${stepper(1)}
+      <section class="panel"><h2>1. Check your order</h2><ul class="rows">${list.map(itemRow).join('')}</ul>
+      <div class="cart-summary"><p id="cart-total" role="status">Total: ${euro(total(list))}</p><button class="btn-ghost" id="clear-cart-btn">🗑️ Empty cart</button></div></section>
+      <section class="panel"><dl><dt>Name</dt><dd>Demo user</dd><dt>Payment</dt><dd>None, this is a demo</dd></dl><div class="actions"><button class="btn btn-primary" data-step="2">Choose a pickup time 📅</button></div></section></div>`
+    return `<div class="container page narrow"><h1 class="page-title" tabindex="-1">Pickup time</h1>${stepper(2)}
+      <form class="panel" id="pickup"><h2>2. Choose a pickup time</h2><p class="note">Open Monday to Friday. Crossed out times are taken.</p><div id="slots">${slotFields()}</div>
+      <p class="note" id="summary"></p><div class="actions"><button type="button" class="btn btn-outline" data-step="1">← Back to cart</button><button class="btn btn-primary" id="place">Place demo order</button></div></form></div>`
+  },
+  done: () => `<div class="container page narrow"><h1 class="page-title" tabindex="-1">Thank you!</h1>${stepper(3)}
+    <div class="success-message"><h2>Order confirmed!</h2><p>This is a pretend order: there is nothing to pay or pick up.</p></div>${orderCard(orders[0])}
+    <div class="actions"><button class="btn btn-primary" data-go="orders">📦 My Orders</button><button class="btn btn-outline" data-go="products">🛍️ View Products</button></div></div>`,
+  orders: () => `<div class="container page narrow"><h1 class="page-title" tabindex="-1">My Orders</h1>${orders.length ? orders.map(orderCard).join('')
+    : '<div class="empty"><i aria-hidden="true">📦</i><h2>No orders</h2><p>You have not placed an order yet.</p><button class="btn btn-primary" data-go="products">🛍️ View Products</button></div>'}</div>`,
+}
+function summary() {
+  $('#summary').innerHTML = `Total: <b>${euro(total(lines()))}</b>. ${pickSlot === null ? 'Choose a time to continue.' : `Pickup: <b>${dayName(days[pickDay], true)}, ${hhmm(pickSlot)}</b>`}`
+  $('#place').disabled = pickSlot === null
+}
+function go(name, focus = true) {
+  if (view === 'products' && name !== 'products') scrollBack = scrollY
+  const back = view === 'detail' && name === 'products' ? openedProduct : null
+  view = name
+  $('#main').innerHTML = pages[name]()
+  count()
+  const tab = { detail: 'products', done: 'cart' }[name] ?? name
+  for (const b of document.querySelectorAll('nav button')) b.dataset.go === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')
+  if (name === 'products') { $('#search-input').value = term; renderGrid() }
+  if (name === 'cart' && step === 2 && cart.size) summary()
+  scrollTo({ top: back ? scrollBack : 0, behavior: 'instant' })
+  if (focus) (back && $(`[data-product="${back.id}"]`) || $('#main h1')).focus({ preventScroll: true })
+}
+// Redraws the cart without losing the keyboard position.
+function changeCart(selector) {
+  const y = scrollY
+  go('cart', false)
+  scrollTo({ top: y, behavior: 'instant' })
+  const el = selector && $(selector)
+  ;(el && !el.disabled ? el : el?.parentNode.querySelector('button:not(:disabled)') ?? $('#main h1')).focus({ preventScroll: true })
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button')
+  if (!b) return
+  const d = b.dataset
+  if (d.go) { step = 1; $('#toast').textContent = ''; go(d.go) }
+  else if (d.product) { $('#toast').textContent = ''; openedProduct = products[d.product]; go('detail') }
+  else if (d.add) {
+    const p = products[d.add], q = Math.min(99, (cart.get(p.id) ?? 0) + 1)
+    cart.set(p.id, q); count()
+    say(`${p.name} added to cart (${amount(p, q)})`)
+  } else if (d.cat) {
+    const c = +d.cat
+    active.has(c) ? active.delete(c) : active.add(c)
+    b.setAttribute('aria-pressed', active.has(c))
+    renderGrid()
+  } else if (b.id === 'reset') {
+    term = ''; active.clear(); go('products', false); $('#search-input').focus()
+  } else if (d.more || d.less) {
+    const id = +(d.more ?? d.less)
+    cart.set(id, Math.max(1, Math.min(99, cart.get(id) + (d.more ? 1 : -1))))
+    changeCart(`[data-${d.more ? 'more' : 'less'}="${id}"]`)
+  } else if (d.remove || b.id === 'clear-cart-btn') {
+    const before = new Map(cart)
+    d.remove ? cart.delete(+d.remove) : cart.clear()
+    changeCart()
+    say(d.remove ? `${products[d.remove].name} removed` : 'Cart emptied', () => { cart = before; step = 1; go('cart') })
+  } else if (d.step) { step = +d.step; pickDay ??= 0; $('#toast').textContent = ''; go('cart') }
+})
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'search-input') { term = e.target.value; renderGrid() }
+})
+document.addEventListener('change', (e) => {
+  const { name, value } = e.target
+  if (name === 'slot') pickSlot = +value
+  else if (name === 'day') {
+    pickDay = +value; pickSlot = null
+    $('#slots').innerHTML = slotFields()
+    $('[name=day]:checked').focus({ preventScroll: true })
+  } else return
+  summary()
+})
+document.addEventListener('submit', (e) => {
+  e.preventDefault()
+  if (pickSlot === null || !cart.size) return
+  booked.add(`${pickDay}-${pickSlot}`)
+  orders.unshift({ n: orders.length + 1, items: lines(), pickup: `${dayName(days[pickDay], true)}, ${hhmm(pickSlot)}`, date: new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) })
+  cart = new Map(); step = 1; pickSlot = null
+  go('done')
+})
+go('home', false)
+</script>
+</body>
+</html>
