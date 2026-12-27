@@ -11,7 +11,7 @@ import { canvasTexture } from './texture'
 
 /** Tours d'une course, et réglages de la monoplace. */
 export const LAPS = 3
-const CAR = { max: 36, sprint: 42, boost: 52, push: 24, brake: 38, grip: 60 }
+const CAR = { max: 36, sprint: 42, boost: 52, push: 24, brake: 38, grip: 62 }
 /** Compte à rebours en arrivant seul, et moment où une course à plusieurs ramène tout le monde sur la grille. */
 const SOLO = 3, LINE_UP = 4
 /** La sortie des stands : sur la droite, pour redevenir vélo. */
@@ -156,21 +156,19 @@ export class RainbowRoad {
     if (input.forward && this.v < max) this.v += CAR.push * (1 - 0.8 * Math.max(0, this.v / max)) * dt
     else if (!input.forward || this.v > max) this.v -= Math.sign(this.v) * Math.min(Math.abs(this.v), (input.forward ? 6 : 5) * dt)
     if (input.back) this.v = Math.max(-6, this.v - (this.v > 0 ? CAR.brake : 8) * dt)
-    // Trop vite dans un virage serré, les pneus glissent et la voiture ralentit
-    const hold = Math.sqrt(CAR.grip / Math.max(0.001, Math.abs(q.curve)))
-    if (this.v > hold) this.v -= (this.v - hold) * 1.4 * dt
 
     const pad = BOOSTS.some(([from, to, side]) => this.s > from && this.s < to && this.d * side > -0.4)
     if (pad && this.v > 2) this.v = Math.min(CAR.boost, this.v + 60 * dt)
     if (pad && !this.pads) this.onEvent('boost')
     this.pads = pad
 
-    // La route fait le gros du virage ; à soi de garder la bonne ligne
-    const turn = b.steer * Math.min(1.5, 46 / Math.max(8, this.v)) * clamp(this.v / 6, -1, 1)
-    this.h += (turn - 0.3 * q.curve * this.v) * dt
-    this.h = clamp(this.h * Math.exp(-(2.6 - 1.9 * Math.min(1, Math.abs(b.steer))) * dt), -0.65, 0.65)
-    const from = this.s, limit = ROAD.half - 1.05
-    this.s = wrapS(this.s + ((this.v * Math.cos(this.h)) / (1 - clamp(this.d * q.curve, -0.5, 0.5))) * dt)
+    // Aucune aide : la voiture va tout droit si on ne tourne pas. L'adhérence borne le virage, donc trop vite, elle élargit
+    const turn = b.steer * Math.min(1.6, CAR.grip / Math.max(8, Math.abs(this.v))) * clamp(this.v / 6, -1, 1)
+    // Braquer fort à pleine vitesse use les pneus et ralentit
+    this.v -= Math.sign(this.v) * Math.max(0, Math.abs(turn * this.v) - CAR.grip * 0.7) * 0.3 * dt
+    const from = this.s, limit = ROAD.half - 1.05, along = (this.v * Math.cos(this.h)) / (1 - clamp(this.d * q.curve, -0.5, 0.5))
+    this.h = clamp(this.h + (turn - q.curve * along) * dt, -1.2, 1.2)
+    this.s = wrapS(this.s + along * dt)
     this.d += this.v * Math.sin(this.h) * dt
 
     if (!racing && this.d < -limit && b.steer < -0.4 && this.s > EXIT.from && this.s < EXIT.to) return this.leave(b)
@@ -180,6 +178,7 @@ export class RainbowRoad {
       if (hit > 0) {
         this.h *= -0.25
         this.v *= 1 - Math.min(0.3, hit * 0.022)
+        this.v = Math.max(Math.min(this.v, 8), this.v - 16 * dt) // frotter la glissière freine : elle ne conduit pas à notre place
         if (hit > 3.5 && this.hurt <= 0) { this.hurt = 0.5; this.onEvent('bump') }
       }
     }
@@ -291,7 +290,8 @@ export class RainbowRoad {
         const shape: [number, number][] = [[-half, -0.62], [-half, height * 0.35], [-half * 0.94, height * 0.6], [-half * 0.7, height * 0.86], [-half * 0.3, height], [half * 0.3, height], [half * 0.7, height * 0.86], [half * 0.94, height * 0.6], [half, height * 0.35], [half, -0.62], [-half, -0.62]]
         shape.forEach(([d, h], k) => {
           const grow = k > 0 && k < 9 ? 1 + rnd() * 0.16 * rough : 1
-          pos.push(p.x + cx * d * grow, p.y + h * grow, p.z + cz * d * grow); info.push(s, h)
+          // Le sol penche avec la route, sinon il la recouvre dans les virages
+          pos.push(p.x + cx * d * grow, p.y + h * grow - (h < 0 ? d * p.bank : 0), p.z + cz * d * grow); info.push(s, h)
         })
         if (s > a) for (let k = 0; k < n - 1; k++) { const q = (s - a - 1) * n + k, r = q + n; idx.push(q, q + 1, r, q + 1, r + 1, r) }
       }
@@ -332,7 +332,7 @@ export class RainbowRoad {
     for (let i = 0; i < N; i++) {
       // Par bouquets : au sol le long des murs, et quelques-uns qui pendent
       const lot = Math.floor(i / 5), s = a + 14 + ((lot * 37.7) % (b - a - 26)) + rnd() * 3, p = roadPoint(s), { half, height } = tube(s)
-      const side = lot % 2 ? 1 : -1, hang = lot % 4 === 3, d = side * (hang ? half * (0.35 + rnd() * 0.35) : half - 0.4 - rnd() * Math.max(0.5, (half - 8.2) * 0.7)), y = hang ? height * 1.02 : -0.7
+      const side = lot % 2 ? 1 : -1, hang = lot % 4 === 3, d = side * (hang ? half * (0.35 + rnd() * 0.35) : half - 0.4 - rnd() * Math.max(0.5, (half - 8.2) * 0.7)), y = hang ? height * 1.02 : -0.7 - d * p.bank
       const x = p.x + Math.cos(p.yaw) * d, z = p.z - Math.sin(p.yaw) * d, size = (hang ? 1.6 : 1.2) + rnd() * (half - 6.4) * 0.45
       dir.set(-Math.cos(p.yaw) * side * (hang ? 0.1 : 0.35) + (rnd() - 0.5) * 0.7, hang ? -1 : 1, Math.sin(p.yaw) * side * (hang ? 0.1 : 0.35) + (rnd() - 0.5) * 0.7).normalize()
       o.position.set(x, p.y + y, z); o.quaternion.setFromUnitVectors(up, dir); o.scale.set(size * 0.36, size, size * 0.36); o.updateMatrix()
@@ -367,7 +367,7 @@ export class RainbowRoad {
       if (inTunnel(s, 14)) continue
       const ground = p.x > TERRAIN.x1 ? Math.min(farHeight(p.x, p.z), terrainHeight(130, p.z)) - 7 : terrainHeight(p.x, p.z), h = p.y - 0.5 - ground
       if (h < 6) continue
-      const at = new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, p.y - 0.5, p.z)
+      const at = new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, p.y - 0.5, p.z).multiply(new THREE.Matrix4().makeShear(-p.bank, 0, 0, 0, 0, p.slope))
       legs.push(new THREE.BoxGeometry(1.5, h, 2.2).translate(0, -h / 2, 0).applyMatrix4(at), new THREE.BoxGeometry(9.6, 0.7, 1.6).translate(0, -0.35, 0).applyMatrix4(at))
       for (const z of [-1.12, 1.12]) lines.push(new THREE.BoxGeometry(0.12, h - 1.2, 0.05).translate(0, -h / 2 - 0.4, z).applyMatrix4(at))
     }

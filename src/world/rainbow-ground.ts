@@ -42,8 +42,9 @@ const smooth = (v: number[], r: number) => v.map((_, i) => { let a = 0; for (let
 {
   road.forEach((p, i) => { const a = roadPoint(i - 1), b = roadPoint(i + 1); p.yaw = Math.atan2(b.x - a.x, b.z - a.z); p.slope = (b.y - a.y) / 2 })
   const turn = smooth(road.map((_, i) => wrapAngle(roadPoint(i + 2).yaw - roadPoint(i - 2).yaw) / 4), 3)
-  const bank = smooth(turn.map((c) => clamp(c * 6, -0.2, 0.2)), 8)
-  road.forEach((p, i) => { p.curve = turn[i]; p.bank = p.x < 118 && p.z > -100 ? 0 : bank[i] }) // à plat dans les stands
+  // À plat dans les stands et dès la sortie de la grotte, où la route est posée au sol ; le lissage vient après, pour ne laisser aucune marche
+  const bank = smooth(road.map((p, i) => p.x < 118 && p.z > -122 ? 0 : clamp(turn[i] * 6, -0.2, 0.2)), 8)
+  road.forEach((p, i) => { p.curve = turn[i]; p.bank = bank[i] })
 }
 const nearest = (x: number, z: number) => { let best = 0, d = Infinity; road.forEach((p, i) => { const e = Math.hypot(p.x - x, p.z - z); if (e < d) { d = e; best = i } }); return best }
 
