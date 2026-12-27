@@ -72,7 +72,7 @@ export const projects: Project[] = [
     },
   },
   {
-    name: 'Shop Pipeline', tag: 'Clicks, cleaned live', text: 'Follows every click in an online shop and cleans it on the way. A team project with Kafka, Spark and Delta Lake.', accent: '#9a8bff', play: { page: 'shop-pipeline', label: 'Run the pipeline' },
+    name: 'Shop Pipeline', tag: 'Clicks, cleaned live', text: 'Follows every click in an online shop and cleans it on the way. A team project with Kafka, Spark and Delta Lake.', accent: '#9a8bff', play: { page: 'shop-pipeline', label: 'Run the pipeline' }, links: [repo('roku-nana-bigdata-project')],
     draw(c) {
       // Des messages en désordre, un filtre, une file propre
       c.fillStyle = '#9a8bff'; for (const [x, y] of [[-0.85, -0.55], [-0.62, 0.1], [-0.9, 0.45]]) c.fillRect(x, y, 0.24, 0.24)
