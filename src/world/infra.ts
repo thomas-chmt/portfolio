@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { BRIDGE, MEGA, pillars, TUNNEL } from './layout'
 import { seeded } from './math'
-import { glow, glowMat, NEON, tubes, type Line, type P3 } from './neon'
+import { BORE, RUN } from './landing'
+import { MAZE, outline } from './maze'
+import { glow, glowMat, NEON, tubes, type Line } from './neon'
 import { terrainHeight } from './terrain'
 
 /** Habillage du pont, du tunnel et de la méga rampe, et les clins d'œil qui vont avec. */
@@ -35,28 +37,33 @@ export function infra() {
   // Piles de la réception
   for (const p of pillars) { add(box(0.7, p.top, 0.7), steel, p.x, p.top / 2, p.z); lines.push({ a: [p.x, 0.2, p.z + 0.38], b: [p.x, p.top, p.z + 0.38], color: glow(NEON.violet, 1.6), w: 0.06 }) }
 
-  // Tunnel : arches qui s'allument en vague
-  const arches: { a: P3; b: P3 }[] = [], order: number[] = []
-  const arch = (p: (u: number, y: number) => P3, u0: number, u1: number, n: number) => {
-    const top = TUNNEL.roof - 0.1
-    for (const [a, b] of [[p(u0, 0.1), p(u0, top)], [p(u0, top), p(u1, top)], [p(u1, top), p(u1, 0.1)]]) { arches.push({ a, b }); order.push(n) }
+  // Labyrinthe : les murs bleus de la borne, soulignés en bas et en haut
+  for (const [x0, z0, x1, z1] of outline) for (const [y, power, w] of [[0.5, 1.7, 0.07], [MAZE.roof - 0.12, 0.9, 0.06]]) lines.push({ a: [x0, y, z0], b: [x1, y, z1], color: glow(0x2a4bff, power), w })
+  for (const [k, side] of [TUNNEL.a, TUNNEL.b].entries()) for (const z of [-20.4, -21.6]) {
+    const color = glow(k ? 0x2a6bff : 0xff2340, 2), top = MAZE.roof - 0.1
+    lines.push({ a: [side[0], 0.1, z], b: [side[0], top, z], color, w: 0.1 }, { a: [side[0], top, z], b: [side[1], top, z], color, w: 0.1 }, { a: [side[1], top, z], b: [side[1], 0.1, z], color, w: 0.1 })
   }
-  let n = 0
-  for (const z of [-20.6, -23.5, -26.5]) arch((u, y) => [u, y, z], TUNNEL.a[0] + 0.1, TUNNEL.a[1] - 0.1, n++)
-  n += 2
-  for (let x = -5; x <= 41; x += 4) arch((u, y) => [x, y, u], TUNNEL.z[0] + 0.1, TUNNEL.z[1] - 0.1, n++)
-  n += 2
-  for (const z of [-26.5, -23.5, -20.6]) arch((u, y) => [u, y, z], TUNNEL.b[0] + 0.1, TUNNEL.b[1] - 0.1, n++)
-  const ribs = tubes(arches.map((l) => ({ ...l, color: glow(NEON.cyan, 1), w: 0.09 })))
-  group.add(ribs)
-  const cA = new THREE.Color(0xff2340), cB = new THREE.Color(0x2a6bff), mix = new THREE.Color()
-  ticks.push((t) => {
-    order.forEach((o, i) => {
-      const wave = Math.max(0, Math.sin(o * 0.55 - t * 3)) ** 4
-      ribs.setColorAt(i, mix.copy(cA).lerp(cB, o / n).multiplyScalar(0.9 + wave * 3))
-    })
-    ribs.instanceColor!.needsUpdate = true
-  })
+
+  // La réception de la méga rampe : un seul ruban de lumière, de la pente jusqu'aux docks
+  for (const [x, color, w] of [[RUN.x0 + 0.05, glow(NEON.pink, 2.2), 0.1], [-98, glow(NEON.violet, 1.2), 0.06], [RUN.x1 - 0.05, glow(NEON.cyan, 2), 0.1]] as [number, THREE.Color, number][]) {
+    lines.push({ a: [x, RUN.low + 0.04, RUN.mid], b: [x, 0.09, RUN.z1], color, w }, { a: [x, 0.09, RUN.z1], b: [x, 0.09, RUN.end], color, w })
+  }
+  // Le tunnel : une coque à pans coupés, et des arches qui passent du rose au bleu de la mer
+  {
+    const { x0, x1, z0, z1, top } = BORE, e = 0.04, arch: [number, number][] = [[x0 + e, 0], [x0 + e, 3.4], [x0 + 2, top - e], [x1 - 2, top - e], [x1 - e, 3.4], [x1 - e, 0]], pos: number[] = []
+    for (let i = 0; i < 5; i++) { const [ax, ay] = arch[i], [bx, by] = arch[i + 1]; pos.push(ax, ay, z0, bx, by, z0, bx, by, z1, ax, ay, z0, bx, by, z1, ax, ay, z1) }
+    pos.push(x0, 0.01, z0, x1, 0.01, z1, x1, 0.01, z0, x0, 0.01, z0, x0, 0.01, z1, x1, 0.01, z1)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals()
+    group.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x232a55, roughness: 0.6, side: THREE.DoubleSide, flatShading: true })))
+    const pink = glow(NEON.pink, 2.1), blue = glow(NEON.cyan, 2.1)
+    for (let z = z0 + 0.1; z <= z1; z += (z1 - z0 - 0.2) / 8) { const color = pink.clone().lerp(blue, (z - z0) / (z1 - z0)); for (let i = 0; i < 5; i++) lines.push({ a: [arch[i][0], arch[i][1], z], b: [arch[i + 1][0], arch[i + 1][1], z], color, w: 0.11 }) }
+    // Le contour des deux façades
+    for (const [z, color] of [[z0 - 0.03, pink], [z1 + 0.03, blue]] as [number, THREE.Color][]) {
+      const p: [number, number][] = [[x0 - 5, 0], [x0 - 5, 8.6], [x1 + 5, 8.6], [x1 + 5, 0]]
+      for (let i = 0; i < 3; i++) lines.push({ a: [p[i][0], p[i][1], z], b: [p[i + 1][0], p[i + 1][1], z], color, w: 0.09 })
+      for (let i = 0; i < 5; i++) lines.push({ a: [arch[i][0], arch[i][1], z], b: [arch[i + 1][0], arch[i + 1][1], z], color, w: 0.16 })
+    }
+  }
 
   // Matrix : une bouche rouge, une bouche bleue, il faut choisir
   for (const [x, c] of [[(TUNNEL.a[0] + TUNNEL.a[1]) / 2, 0xff2340], [53, 0x2a6bff]]) {
@@ -64,9 +71,9 @@ export function infra() {
     ticks.push((t) => { pill.position.y = 7.5 + Math.sin(t * 1.4 + x) * 0.15; pill.rotation.set(t * 0.7, Math.sin(t * 0.5) * 0.25, 0.18) })
   }
 
-  // Ça : un ballon rouge attend dans un recoin du tunnel
+  // Ça : un ballon rouge attend dans un recoin du labyrinthe
   {
-    const g = new THREE.Group(); g.position.set(-18.1, 0, -40.1); group.add(g)
+    const g = new THREE.Group(); g.position.set(-17.8, 0, -47.8); group.add(g)
     add(new THREE.SphereGeometry(0.42, 20, 16).scale(1, 1.2, 1), std(0xd80f24, { roughness: 0.12, emissive: 0xd80f24, emissiveIntensity: 0.55 }), 0, 2.5, 0, g)
     add(new THREE.CylinderGeometry(0.008, 0.008, 2, 4), std(0xd8f7ff), 0, 1, 0, g)
     ticks.push((t) => { g.rotation.set(Math.sin(t * 0.8) * 0.06, 0, Math.sin(t * 0.6) * 0.08) })

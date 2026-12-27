@@ -1,6 +1,6 @@
 import { posts, solids } from './layout'
 import { solidHeight, underside, type Solid } from './solids'
-import { inPit, ROOF, terrainHeight, undergroundHeight } from './terrain'
+import { inPit, ROOF, roofAt, terrainHeight, undergroundHeight } from './terrain'
 
 export const BOUNDS = { x: 116, z0: -188, z1: 402 }
 /** Modules et troncs rangés par cases de 16 m : la map peut grandir sans ralentir la physique. */
@@ -33,7 +33,7 @@ export const HEAD = 1.7
 export function groundHeight(x: number, z: number, y = Infinity, head = HEAD): number {
   let g = terrainHeight(x, z)
   const under = undergroundHeight(x, z)
-  if (under !== null && (inPit(x, z) || ROOF >= y + head)) g = under
+  if (under !== null && (inPit(x, z) || (roofAt(x, z) > 0 ? roofAt(x, z) >= y + 0.2 : ROOF >= y + head))) g = under
   for (const s of solidsAt(x, z)) {
     if (s.top <= g || x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue
     const h = solidHeight(s, x, z)
@@ -44,7 +44,7 @@ export function groundHeight(x: number, z: number, y = Infinity, head = HEAD): n
 
 /** Dessous du premier module au-dessus de `y` (Infinity à ciel ouvert). */
 export function ceilingHeight(x: number, z: number, y: number): number {
-  let c = y < ROOF && undergroundHeight(x, z) !== null && !inPit(x, z) ? ROOF : Infinity
+  let c = y < roofAt(x, z) && undergroundHeight(x, z) !== null && !inPit(x, z) ? roofAt(x, z) : Infinity
   for (const s of solidsAt(x, z)) {
     if (x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue
     const u = underside(s, solidHeight(s, x, z))
@@ -57,7 +57,7 @@ export function ceilingHeight(x: number, z: number, y: number): number {
 export function insideSolid(x: number, y: number, z: number, margin = 0): boolean {
   const under = undergroundHeight(x, z)
   if (under === null) { if (terrainHeight(x, z) > y - margin) return true }
-  else if (under > y - margin || (!inPit(x, z) && y > ROOF - margin && terrainHeight(x, z) > y - margin)) return true
+  else if (under > y - margin || (!inPit(x, z) && y > roofAt(x, z) - margin && terrainHeight(x, z) > y - margin)) return true
   for (const s of solidsAt(x, z)) {
     if (s.top < y - margin || x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue
     const h = solidHeight(s, x, z)

@@ -1,7 +1,6 @@
 import type { Input } from '../input'
 import { clamp, damp, wrapAngle } from '../world/math'
-import { BERM, boosts, KAIJU, LOOP, loopPoint, pads, PORTALS } from '../world/layout'
-import { arcAt } from '../world/solids'
+import { boosts, KAIJU, LOOP, loopPoint, pads, PORTALS } from '../world/layout'
 import { BAY, QUAY, terrainHeight, WATER } from '../world/terrain'
 import { BOUNDS, ceilingHeight, groundHeight, HEAD, hitsPost } from '../world/world'
 
@@ -68,6 +67,10 @@ export class BikePhysics {
   boat = false
   sliding = 0
   private deflect = 1
+  /** Géant : il saute plus haut. */
+  power = 1
+  /** Dans le labyrinthe, c'est lui qui conduit : le vélo suit les couloirs au lieu de rouler librement. */
+  rail: ((dt: number, input: Input) => void) | null = null
 
   /** Angle dans le looping, ou -1 quand on n'y est pas. */
   loop = -1
@@ -170,6 +173,7 @@ export class BikePhysics {
     if (this.crashed > 0) return this.stepCrashed(dt, input)
 
     if (this.loop >= 0) return this.stepLoop(dt)
+    if (this.rail) return this.rail(dt, input)
     this.sliding = Math.max(0, this.sliding - dt)
     if (this.boat) return this.stepBoat(dt, input)
 
@@ -184,7 +188,7 @@ export class BikePhysics {
       this.hopHeld = false
       if (canHop) {
         const flat = this.vy < 1.5
-        this.takeOff(Math.max(0, this.vy) + TUNING.hopMin + TUNING.hopCharge * this.preload)
+        this.takeOff(Math.max(0, this.vy) + (TUNING.hopMin + TUNING.hopCharge * this.preload) * this.power)
         if (flat) this.hopFrom = this.y
         this.onEvent('hop')
       }
@@ -224,7 +228,6 @@ export class BikePhysics {
     this.speed = Math.abs(this.speed) < roll ? 0 : this.speed - Math.sign(this.speed) * roll
 
     this.turn(dt)
-    this.bank(dt)
 
     // Près du bord du monde, le vélo tourne de lui-même vers le centre.
     if (Math.abs(this.x) > BOUNDS.x - 7 || this.z < BOUNDS.z0 + 5 || this.z > BOUNDS.z1 - 7) {
@@ -432,25 +435,6 @@ export class BikePhysics {
     return this.steer * rate * dt
   }
 
-  /** Le virage relevé porte le vélo : il tourne tout seul, à n'importe quelle vitesse. Braquer reste possible. */
-  private bank(dt: number) {
-    const v = this.grounded ? this.speed : Math.hypot(this.vx, this.vz)
-    if (v < 2 || this.y > 6) return 0
-    const { r, a } = arcAt(BERM, this.x, this.z)
-    if (r < BERM.r0 - 2 || r > BERM.r1 + 1 || a < 0 || a > BERM.sweep) return 0
-    const way = Math.cos(this.yaw - a) >= 0 ? 1 : -1, along = way > 0 ? a : a + Math.PI
-    if (Math.abs(wrapAngle(this.yaw - along)) > 0.8) return 0
-    const before = this.yaw
-    this.yaw += (way * v * dt) / r
-    if (Math.abs(this.steer) < 0.3) {
-      // Plus on va vite, plus on tourne haut
-      const line = BERM.r0 + 2.5 + clamp((v - 6) / 14, 0, 1) * 3.5
-      this.yaw += wrapAngle(along + way * clamp((r - line) * 0.12, -0.35, 0.35) - this.yaw) * (1 - Math.exp(-5 * dt))
-    }
-    this.lean = damp(this.lean, way * Math.min(0.75, v ** 2 / (r * TUNING.gravity)), 14, dt)
-    return this.yaw - before
-  }
-
   private hitWall(result: 'slideX' | 'slideZ' | 'stopped', dt: number) {
     const sx = Math.sin(this.yaw), sz = Math.cos(this.yaw)
     const along = result === 'slideX' ? Math.abs(sx) : result === 'slideZ' ? Math.abs(sz) : 0
@@ -477,11 +461,6 @@ export class BikePhysics {
     if (this.y > roof) { this.y = roof; this.vy = Math.min(0, this.vy) }
 
     const nearGround = this.airTime < 0.25 && this.clearance < 0.35
-    // À fond, le vélo effleure le virage relevé sans le toucher : il continue de tourner avec lui
-    if (this.clearance < 1.5) {
-      const a = this.bank(dt), c = Math.cos(a), s = Math.sin(a)
-      ;[this.vx, this.vz] = [this.vx * c + this.vz * s, this.vz * c - this.vx * s]
-    }
     if (nearGround) {
       // Petits décollages (marches, bosses) : on garde le contrôle comme au sol.
       const a = this.turn(dt)

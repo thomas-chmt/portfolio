@@ -1,3 +1,4 @@
+import { boreMouth, BORE, carve, inBore } from './landing'
 import { clamp, lerp, smoothstep } from './math'
 
 /** Terrain naturel : grille de 1 m, échantillonnée par triangle comme le mesh affiché. */
@@ -79,6 +80,8 @@ function rawHeight(x: number, z: number) {
   // Crête entre la ville et le port, creusée par le col.
   const ridge = smoothstep(108, 138, z) * (1 - smoothstep(142, 174, z)) * (0.72 - 0.4 * Math.exp(-(((x - PASS_X) / 13) ** 2)))
   y += Math.max(rim, ridge) * (15 + noise)
+  // La colline est taillée au bord de la réception de la méga rampe
+  if (x < -60 && z > 20) y = Math.min(y, carve(x, z))
   // De chaque côté de la baie, la colline descend en pente douce jusque dans l'eau : c'est la cale du catamaran.
   // À l'est elle va plus loin, pour dépasser la plateforme.
   const slip = smoothstep(86, 94, Math.abs(x)) * (1 - (x > 0 ? smoothstep(322, 330, z) : smoothstep(278, 298, z)))
@@ -127,9 +130,12 @@ export const SHAFTS: Shaft[] = [{ x0: 8, x1: 20, top: 4, foot: 45, open: 18 }, {
 export const shaftHeight = (s: Shaft, z: number) => (HALL.floor * (z - s.top)) / (s.foot - s.top)
 const within = (z: number, a: number, b: number) => (a < b ? z > a && z < b : z > b && z < a)
 export const ROOF = -1.2
-export const inPit = (x: number, z: number) => SHAFTS.some((s) => x > s.x0 && x < s.x1 && within(z, s.top, s.open))
+/** Plafond de ce qui passe sous terre à cet endroit : le tunnel des docks est au niveau de la rue, l'arcade bien plus bas. */
+export const roofAt = (x: number, z: number) => (inBore(x, z) ? BORE.top : ROOF)
+export const inPit = (x: number, z: number) => boreMouth(x, z) || SHAFTS.some((s) => x > s.x0 && x < s.x1 && within(z, s.top, s.open))
 /** Altitude du sol souterrain, ou `null` là où la terre est pleine. */
 export function undergroundHeight(x: number, z: number): number | null {
+  if (inBore(x, z)) return 0
   for (const s of SHAFTS) if (x > s.x0 && x < s.x1 && within(z, s.top, s.foot)) return shaftHeight(s, z)
   return x > HALL.x0 && x < HALL.x1 && z > HALL.z0 && z < HALL.z1 ? HALL.floor : null
 }

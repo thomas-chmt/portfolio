@@ -11,7 +11,8 @@ const near = (x: number, z: number, r: number, y0 = -99, y1 = 999) => (b: BikePh
 
 export const zones: Zone[] = [
   { id: 'monolith', name: 'Le monolithe', test: near(SPOTS.monolith.x, SPOTS.monolith.z, 5) },
-  { id: 'sword', name: "L'épée dans la pierre", test: near(SPOTS.sword.x, SPOTS.sword.z, 4.5) },
+  // L'ancien identifiant reste : ceux qui avaient trouvé cet endroit le gardent
+  { id: 'sword', name: 'Le lama', test: near(SPOTS.llama.x, SPOTS.llama.z, 4.8) },
   { id: 'bus', name: "L'arrêt de bus", test: near(SPOTS.busStop.x, SPOTS.busStop.z + 1, 5) },
   { id: 'ufo', name: 'La soucoupe', test: near(SPOTS.ufo.x, SPOTS.ufo.z, 6) },
   { id: 'booth', name: 'La cabine qui sonne', test: near(SPOTS.booth.x, SPOTS.booth.z, 3.5) },
@@ -19,8 +20,8 @@ export const zones: Zone[] = [
   { id: 'donut', name: 'À travers le donut', test: (b) => !b.grounded && Math.abs(b.z - (MEGA.gap0 + MEGA.gap1) / 2) < 1 && Math.hypot(b.x - MEGA.x, b.y + 0.8 - MEGA.lip - 5) < 4.4 },
   { id: '88', name: '88 km/h', test: (b) => Math.hypot(b.vx, b.vz) * 3.6 >= 88 || b.speed * 3.6 >= 88 },
   { id: 'pills', name: 'Pilule rouge ou bleue', test: (b) => b.y < 2 && b.z < -21 && b.z > TUNNEL.z[0] && b.x > TUNNEL.a[0] && b.x < TUNNEL.b[1] },
-  { id: 'balloon', name: 'Le ballon rouge', test: near(-18.1, -40.1, 3, -1, 3) },
-  // Débloqué par la poursuite du tunnel
+  { id: 'balloon', name: 'Le ballon rouge', test: near(-17.8, -47.8, 3, -1, 3) },
+  // Débloqué dans le labyrinthe
   { id: 'ghost', name: 'Le fantôme croqué', test: () => false },
   { id: 'dream', name: 'La toupie', test: near(MEGA.x + 5.4, -76, 3.5, 40) },
   { id: 'house', name: 'La maison aux ballons', test: near(74, -112, 9) },

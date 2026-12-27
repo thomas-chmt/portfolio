@@ -1,3 +1,4 @@
+import { RUN } from './landing'
 import * as THREE from 'three'
 import { buildings, cars, planters, posts, solids, VOLCANO, type Building } from './layout'
 import { glow, HAZE, neonCity, neonEnvironment, NEON } from './neon'
@@ -14,8 +15,9 @@ import { ceilingHeight } from './world'
 import { crazyStuff } from './crazy'
 import { easterEggs } from './easter'
 import { seeded } from './math'
+import { outskirts } from './outskirts'
 import { canvasTexture } from './texture'
-import { arcPoint, isRound, profilePoints, solidHeight, type Solid } from './solids'
+import { isRound, profilePoints, solidHeight, type Solid } from './solids'
 import { heights, inPit, terrainGrid, terrainHeight, TERRAIN, trail, trailAt, trailDist, PASS_X } from './terrain'
 
 
@@ -70,7 +72,12 @@ function terrainMesh() {
         float iso = (1. - smoothstep(w * .7, w * 1.6, abs(fract(lvl - .5) - .5))) * (1. - smoothstep(.12, .4, w)) * wild * smoothstep(2.6, 5., vTrail);
         totalEmissiveRadiance += mix(vec3(.02, .5, .62), vec3(.6, .06, .45), smoothstep(8., 38., vGround.y)) * iso * .55;
         float edge = 1. - smoothstep(.03, .08, abs(d - 2.52));
-        totalEmissiveRadiance += vec3(2.2, .22, .8) * edge * wild;`)
+        totalEmissiveRadiance += vec3(2.2, .22, .8) * edge * wild;
+        // Hors de la map : les avenues de la ville, vues de loin
+        float away = smoothstep(150., 185., abs(vGround.x)) * (1. - wild) * step(-.3, vGround.y);
+        vec2 av = abs(fract(vGround.xz / vec2(46., 58.)) - .5), aw = fwidth(vGround.xz) / vec2(46., 58.);
+        vec2 lane = 1. - smoothstep(vec2(.012), vec2(.012) + aw * 1.5, abs(av - .47));
+        totalEmissiveRadiance += (vec3(1., .35, .16) * lane.x + vec3(.12, .7, 1.) * lane.y) * away * .7;`)
   }
   // Découpé en bandes qui partagent les mêmes sommets : seules celles à l'écran sont dessinées.
   const group = new THREE.Group(), rows = NZ - 1, per = (NX - 1) * 6, step = 89
@@ -84,6 +91,7 @@ function terrainMesh() {
     m.receiveShadow = true
     group.add(m)
   }
+  group.add(outskirts(ground))
   return group
 }
 
@@ -103,25 +111,9 @@ function pushRound(s: Solid, pos: number[], col: number[]) {
   for (let j = 0; j < nz; j++) { side(at(0, j), at(0, j + 1)); side(at(nx, j + 1), at(nx, j)) }
 }
 
-/** Virage relevé : des anneaux autour du centre, un liseré plat en haut et le mur derrière. */
-function pushBerm(s: Solid, pos: number[], col: number[]) {
-  const c = s.arc!, nr = 14, na = 56, low = new THREE.Color(s.color).multiplyScalar(0.45), high = new THREE.Color(s.color), wall = high.clone().multiplyScalar(0.7), k = new THREE.Color()
-  const at = (i: number, j: number) => { const [x, z] = arcPoint(c, c.r0 + (c.r1 - c.r0) * 1.1 * (i / nr), c.sweep * (0.0005 + 0.999 * (j / na))); return [x, Math.max(s.base + 0.04, solidHeight(s, x, z)), z] }
-  const push = (v: number[], w: THREE.Color) => { pos.push(...v); col.push(w.r, w.g, w.b) }
-  for (let j = 0; j < na; j++) {
-    for (let i = 0; i < nr; i++) {
-      const q = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)]
-      for (const n of [0, 1, 2, 0, 2, 3]) push(q[n], k.copy(low).lerp(high, (q[n][1] - s.base) / (s.top - s.base)))
-    }
-    const a = at(nr, j), b = at(nr, j + 1), a0 = [a[0], s.base, a[2]], b0 = [b[0], s.base, b[2]]
-    for (const v of [a, a0, b0, a, b0, b]) push(v, wall)
-  }
-}
-
 /** Construit le volume d'un module en extrudant son profil. */
 function pushSolid(s: Solid, pos: number[], col: number[]) {
   if (isRound(s)) return pushRound(s, pos, col)
-  if (s.kind === 'berm') return pushBerm(s, pos, col)
   const pts = profilePoints(s)
   const alongX = s.dir.endsWith('x'), flip = s.dir[0] === '-'
   const at = (t: number, y: number, side: 0 | 1): [number, number, number] => {
@@ -322,6 +314,7 @@ function props() {
     const x = -112 + rnd() * 224, z = -185 + rnd() * 295
     if (!(z < -63 || (z > -15 && (Math.abs(x) > 96 || z > 96)))) continue
     if (z < -63 && trailAt(x, z).dist < 3.8) continue
+    if (z > 0 && x > RUN.x0 - 1.5 && x < RUN.x1 + 1.5) continue // la réception de la méga rampe reste propre
     const p = { x, z, y: terrainHeight(x, z), r: 0, kind: 'tree' as const, scale: 0.6 + rnd() }
     ;(tufts.length % 6 ? tufts : rnd() < 0.5 ? rocks : tufts).push(p)
     if (rocks.length > 90) break

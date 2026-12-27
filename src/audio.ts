@@ -124,6 +124,10 @@ class Sound {
   }
   blast(near: number) { this.burst(180, 0.9, 0.9 * near); this.burst(1200, 0.25, 0.3 * near, 'bandpass'); this.tone(110, 32, 0.6, 0.45 * near) }
   ashore() { this.burst(700, 0.5, 0.4, 'bandpass'); this.tone(160, 420, 0.3, 0.16, 'triangle') }
+  block(e: 'bump' | 'grow' | 'shrink') {
+    if (e === 'bump') { this.tone(200, 90, 0.12, 0.3, 'square'); [520, 660, 780, 1040].forEach((f, i) => this.tone(f, f * 1.05, 0.09, 0.09, 'square', 0.1 + i * 0.07)) }
+    else for (let i = 0; i < 6; i++) { const k = e === 'grow' ? i : 5 - i; this.tone(240 + k * 95, 330 + k * 120, 0.11, 0.12, 'square', i * 0.09) }
+  }
   splash() { this.burst(900, 0.7, 0.5, 'bandpass'); this.burst(260, 0.5, 0.6); this.tone(420, 90, 0.35, 0.2) }
   timeJump(on: boolean) {
     if (!on) { this.tone(520, 90, 0.45, 0.16, 'sawtooth'); return }

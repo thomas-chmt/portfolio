@@ -27,6 +27,9 @@ export class ChaseCamera {
   private side = 0
   /** Léger trois-quarts demandé par le jeu (la boule du tunnel montre sa gueule). */
   swing = 0
+  /** Taille du rider : géant, on recule. */
+  size = 1
+  private sized = 1
   private turned = 0
   /** 0 à 1 : gros plan de profil pour la scène de mort. */
   drama = 0
@@ -118,7 +121,8 @@ export class ChaseCamera {
     this.gazed = damp(this.gazed, this.gaze ? 1 : 0, 2.6, dt)
     const baseD = lerp(view.dist + v * 0.16, 11 * clamp(1.05 / this.camera.aspect, 1, 1.9), this.gazed), baseH = lerp(view.height + v * 0.05, 3.2, this.gazed)
     this.zoomed = damp(this.zoomed, this.drama, dt >= 1 ? 99 : 5, dt)
-    const radius = Math.hypot(baseD, baseH) * lerp(this.orbit.zoom, 0.52, this.zoomed)
+    this.sized = damp(this.sized, 1 + (this.size - 1) * 0.6, 3, dt)
+    const radius = Math.hypot(baseD, baseH) * this.sized * lerp(this.orbit.zoom, 0.52, this.zoomed)
     const tilt = clamp(Math.atan2(baseH, baseD) + this.orbit.pitch, 0.06, 1.45)
     const wantD = radius * Math.cos(tilt), wantH = radius * Math.sin(tilt)
     const [kd, kh] = this.frame(pos, sx, sz, wantD, wantH)

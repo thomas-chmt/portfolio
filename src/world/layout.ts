@@ -1,5 +1,7 @@
-import { arcAt, type Dir, type Solid } from './solids'
+import { type Dir, type Solid } from './solids'
+import { BORE, RUN } from './landing'
 import { seeded } from './math'
+import { cutSlab, doors, MAZE, mazeX, mazeZ } from './maze'
 import { HALL, PASS_X, SHAFTS, shaftHeight, terrainHeight, trailAt } from './terrain'
 
 /**
@@ -24,21 +26,13 @@ function add(
 }
 
 // --- Place haute -----------------------------------------------------------
-/** Tunnel sous la place : deux bouches dans le mur, un couloir, des virages élargis à l'intérieur. */
-export const TUNNEL = {
-  a: [-19, -12.8], b: [48.5, 54.7], z: [-41, -34.8], roof: 4.1,
-  rooms: [[-19, -12.8, -41, -20], [48.5, 54.7, -41, -20], [-19, 54.7, -41, -34.8], [-12.8, -7.8, -34.8, -29.8], [43.5, 48.5, -34.8, -29.8]],
-} as const
-{
-  // La dalle est découpée autour du tunnel : pleine partout, simple plafond au-dessus des galeries.
-  const xs = [-125, -19, -12.8, -7.8, 43.5, 48.5, 54.7, 125], zs = [-60, -41, -34.8, -29.8, -20]
-  for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < zs.length - 1; j++) {
-    const x = (xs[i] + xs[i + 1]) / 2, z = (zs[j] + zs[j + 1]) / 2
-    const hollow = TUNNEL.rooms.some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1)
-    add('box', [xs[i], xs[i + 1]], [zs[j], zs[j + 1]], 0, 6, C.concrete, '+x', { plain: true, thick: hollow ? 6 - TUNNEL.roof : undefined })
-  }
-}
-for (const x of [24, 31]) add('roller', [x, x + 6], [-41, -34.8], 0, 0.35, C.yellow)
+/** Le labyrinthe sous la place : deux bouches dans le mur de soutènement. Le plan est dans maze.ts. */
+const mouth = (i: number): [number, number] => [mazeX(i) - MAZE.half, mazeX(i) + MAZE.half]
+export const TUNNEL = { a: mouth(MAZE.mouths[0]), b: mouth(MAZE.mouths[1]), z: [mazeZ(0) - MAZE.half, -20], roof: MAZE.roof }
+// La dalle : pleine partout, simple plafond au-dessus des couloirs.
+for (const { r: [x0, x1, z0, z1], hollow } of cutSlab(-125, 125, -60, -20)) add('box', [x0, x1], [z0, z1], 0, 6, C.concrete, '+x', { plain: true, thick: hollow ? 6 - TUNNEL.roof : undefined })
+// Les portes de l'enclos arrêtent les vélos, pas les fantômes
+for (const [x0, x1, z0, z1] of doors) add('box', [x0, x1], [(z0 + z1) / 2 - 0.2, (z0 + z1) / 2 + 0.2], 0, 3, 0, '+x', { hidden: true })
 
 // Grand escalier central : deux volées, un palier, un hubba de chaque côté.
 add('stairs', [-7, 7], [-20, -13.5], 3, 6, C.stair, '-z', { steps: 12 })
@@ -95,11 +89,15 @@ const megaHeight = (z: number) => 5 + 40 * ((-8 - z) / 50) ** 1.5
   add('box', x, [-8, -6], 0, 5, C.concrete)
   add('kick', x, [-6, MEGA.gap0], 5, MEGA.lip, C.concrete, '+z', { pow: 1.8, thick: 0.8 })
   add('ramp', x, [MEGA.gap1, 66], 4.5, MEGA.lip, C.concrete, '-z', { thick: 0.8 })
-  add('ramp', x, [66, 86], 1.3, 4.5, C.concrete, '-z', { thick: 0.8 })
+  add('ramp', x, [RUN.mid, RUN.z1], 0, RUN.low, C.concrete, '-z', { plain: true })
 }
-/** Virage relevé au bout de la réception : il renvoie vers le skatepark, dans la bouche du bowl d'en face. */
-export const BERM = { x: -83, z: 88, r0: 11, r1: 19, sweep: Math.PI * 0.78 }
-add('berm', [-103, -68.8], [88, 108], 0, 3.4, C.coral, '+x', { arc: BERM, pow: 1.9 })
+// Puis tout droit : le ruban traverse la colline et ressort sur les docks (voir landing.ts)
+add('box', [RUN.x0, RUN.x1], [RUN.z1, RUN.end], 0, 0.05, C.concrete, '+x', { plain: true })
+for (const z of [BORE.z0, BORE.z1 - 1]) {
+  const H = 8.6
+  for (const x of [[BORE.x0 - 5, BORE.x0], [BORE.x1, BORE.x1 + 5]] as [number, number][]) add('box', x, [z, z + 1], 0, H, C.concrete, '+x', { plain: true })
+  add('box', [BORE.x0, BORE.x1], [z, z + 1], 0, H, C.concrete, '+x', { plain: true, thick: H - BORE.top })
+}
 
 // --- Le pont : de la place aux collines du sud, au-dessus de la rue --------
 export const BRIDGE = { x0: 44.5, x1: 50.5, y: 12, up: 30, down: 62, end: 108, pylons: [6, 58], mast: 30 }
@@ -257,6 +255,8 @@ export const KAIJU = { x: -48, z: 330 }
     [-10, 240, 1, 4], [-70, 193, 1, 2], [-84, 193, 2, 1], [-49, 195, 3, 0], [-26, 193, 2, 4],
     [-14, 218, 3, 1], [-29, 224, 2, 2], [-29, 234, 3, 0], [-29, 244, 4, 3], [-12, 228, 2, 2], [58, 196, 2, 3], [79, 196, 2, 1], [79, 214, 3, 0], [79, 230, 2, 4],
   ]) for (let i = 0; i < n; i++) crate(x + (i % 2) * 1.2, x + 12 + (i % 2) * 1.2, zz, zz + 2.6, i * 2.6, (i + 1) * 2.6, (c + i * 2) % 5)
+  // Des conteneurs tombés à l'eau : la régate passe entre eux (voir regatta.ts)
+  for (const [x, zz, n, c] of [[-12, 340, 2, 1], [-12, 360, 1, 3], [20, 352, 1, 0], [20, 372, 2, 4], [56.5, 355, 2, 2], [43.5, 337, 1, 1], [-32, 380, 1, 2], [4, 334, 1, 4]]) for (let i = 0; i < n; i++) crate(x - 3 + i * 0.5, x + 3 + i * 0.5, zz - 1.3, zz + 1.3, -1.7 + i * 2.6, 0.9 + i * 2.6, (c + i) % 5)
   // Half-pipe
   add('kick', [18, 22.5], [196, 238], 0, 3.4, C.teal, '-x', { pow: 2.1 }); box(12.5, 18, 196, 238, 0, 3.4, C.slab)
   add('kick', [44, 48.5], [196, 238], 0, 3.4, C.teal, '+x', { pow: 2.1 }); box(48.5, 54, 196, 238, 0, 3.4, C.slab)
@@ -367,10 +367,14 @@ for (const c of cars) {
 export const planters: [number, number][] = [[14, -34], [-42, -30], [42, -34], [14, -48]]
 for (const [x, z] of planters) add('box', [x - 2.2, x + 2.2], [z - 1.1, z + 1.1], 6, 6.6, C.stair)
 
+/** Le bloc à champignon (voir mushroom.ts), entre deux briques, caché au fond d'une impasse des conteneurs. `y` : le dessous. */
+export const BLOCK = { x: -53.2, z: 213.7, y: 2.35, size: 1.4 }
+add('box', [BLOCK.x - BLOCK.size / 2, BLOCK.x + BLOCK.size / 2], [BLOCK.z - BLOCK.size * 1.5, BLOCK.z + BLOCK.size * 1.5], 0, BLOCK.y + BLOCK.size, 0, '+x', { hidden: true, thick: BLOCK.size })
+
 /** Emplacements des clins d'œil (dessinés dans easter.ts) ; `clear` = rayon sans arbres. */
 export const SPOTS = {
   monolith: { x: 9, z: -177, clear: 7 },
-  sword: { x: -8, z: -107, clear: 7 },
+  llama: { x: -8, z: -107, clear: 7 },
   busStop: { x: 37.5, z: -80, clear: 5 },
   ufo: { x: -58, z: -136, clear: 8 },
   booth: { x: -46, z: -46, clear: 0 },
@@ -382,7 +386,7 @@ function obstacle(x: number, z: number, hx: number, hz: number, h: number) {
 }
 const groundBase = (x: number, z: number) => (z > -60 && z < -20 ? 6 : terrainHeight(x, z))
 obstacle(SPOTS.monolith.x, SPOTS.monolith.z, 0.85, 0.25, 4)
-obstacle(SPOTS.sword.x, SPOTS.sword.z, 1.1, 0.9, 1)
+obstacle(SPOTS.llama.x, SPOTS.llama.z, 1, 1.2, 3)
 obstacle(SPOTS.booth.x, SPOTS.booth.z, 0.65, 0.65, 2.8)
 obstacle(SPOTS.busStop.x + 0.3, SPOTS.busStop.z + 1.8, 0.3, 1, 0.6)
 for (const dx of [-6, 0, 6]) obstacle(SPOTS.billboard.x + dx, SPOTS.billboard.z + 0.35, 0.25, 0.25, 9)
@@ -440,24 +444,26 @@ for (let i = posts.length - 1; i >= 0; i--) if (posts[i].kind === 'tree' && Math
 
 // Ni sur le virage relevé, ni dans sa sortie
 for (let i = posts.length - 1; i >= 0; i--) {
-  const { x, z, kind } = posts[i], { r, a } = arcAt(BERM, x, z)
-  if (kind === 'tree' && ((a > -0.2 && a < BERM.sweep + 0.2 && r > 8 && r < 24) || (x > -76 && x < -40 && z > 84 && z < 104))) posts.splice(i, 1)
+  const { x, z, kind } = posts[i]
+  if (kind === 'tree' && x > -110 && x < -86 && z > 20 && z < 215 && (z < BORE.z0 + 2 || z > BORE.z1 - 2)) posts.splice(i, 1)
 }
 
 // Lampadaires de la salle d'arcade
 for (const [x, z] of [[112, 48], [154, 60], [194, 60], [194, 2], [114, 90], [114, 4]]) posts.push({ ...toHall(x, z), y: HALL.floor, r: 0.12, kind: 'lamp', scale: 1 })
 
-export interface Spawn { name: string; x: number; z: number; yaw: number }
+/** `y` : pour arriver sous la ville. */
+export interface Spawn { name: string; x: number; z: number; yaw: number; y?: number }
+// Dans l'ordre des touches 1 à 9, puis 0
 export const spawns: Spawn[] = [
   { name: 'The plaza', x: 0, z: -36, yaw: 0 },
-  { name: 'The summit', x: -4, z: -171, yaw: 1.3 },
+  { name: 'The arcade', x: 14, z: 48, yaw: 0, y: HALL.floor },
+  { name: 'The harbour', x: PASS_X, z: 180, yaw: 0 },
   { name: 'The skatepark', x: -34, z: 47, yaw: -Math.PI / 2 },
-  { name: 'The roof gap', x: 30, z: -58, yaw: 0 },
   { name: 'The mega ramp', x: MEGA.x, z: -65, yaw: 0 },
   { name: 'Bridge and rooftops', x: 47.5, z: 6, yaw: 0 },
-  { name: 'The loop', x: -54, z: -27, yaw: 0 },
-  { name: 'The tunnel', x: -16, z: -8, yaw: Math.PI },
+  { name: 'The summit', x: -4, z: -171, yaw: 1.3 },
+  { name: 'The maze', x: -16, z: -8, yaw: Math.PI },
   { name: '88', x: -88, z: 26.9, yaw: Math.PI / 2 },
-  { name: 'The harbour', x: PASS_X, z: 126, yaw: 0 },
-  { name: 'The arcade', x: 14, z: -8, yaw: 0 },
+  { name: 'The loop', x: -54, z: -27, yaw: 0 },
+  { name: 'The roof gap', x: 30, z: -58, yaw: 0 },
 ]

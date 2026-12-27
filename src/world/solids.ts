@@ -7,7 +7,7 @@ export type Dir = '+x' | '-x' | '+z' | '-z'
  * `dir` est la direction dans laquelle le profil monte.
  */
 export interface Solid {
-  kind: 'box' | 'ramp' | 'stairs' | 'kick' | 'roller' | 'bowl' | 'mound' | 'berm'
+  kind: 'box' | 'ramp' | 'stairs' | 'kick' | 'roller' | 'bowl' | 'mound'
   x0: number
   x1: number
   z0: number
@@ -33,22 +33,6 @@ export interface Solid {
   round?: number
   deck?: number
   crater?: number
-  /** Virage relevé : centre, rayons intérieur et extérieur, angle balayé. On y entre vers +z, il tourne vers +x. */
-  arc?: { x: number; z: number; r0: number; r1: number; sweep: number }
-}
-
-/** Où en est un point dans un virage relevé : rayon, et angle depuis l'entrée. */
-export function arcAt(a: NonNullable<Solid['arc']>, x: number, z: number) {
-  return { r: Math.hypot(x - a.x, z - a.z), a: Math.atan2(z - a.z, a.x - x) }
-}
-/** Point du virage : l'inverse de `arcAt`. */
-export const arcPoint = (c: NonNullable<Solid['arc']>, r: number, a: number): [number, number] => [c.x - Math.cos(a) * r, c.z + Math.sin(a) * r]
-function bermHeight(s: Solid, x: number, z: number): number {
-  const c = s.arc!, p = arcAt(c, x, z), t = (p.r - c.r0) / (c.r1 - c.r0)
-  if (t < -0.001 || t > 1.12 || p.a < 0 || p.a > c.sweep) return -Infinity
-  // Le mur se lève à l'entrée et se recouche à la sortie : aucune marche dans le sens de la marche
-  const rise = clamp(p.a / 0.5, 0, 1), fall = clamp((c.sweep - p.a) / 0.8, 0, 1), k = Math.min(rise * rise * (3 - 2 * rise), fall * fall * (3 - 2 * fall))
-  return s.base + (s.top - s.base) * k * clamp(t, 0, 1) ** (s.pow ?? 2)
 }
 
 /** Bowl et butte se lisent en distance à un rectangle arrondi : le fond du bowl, le sommet de la butte. */
@@ -108,7 +92,6 @@ export function profile(s: Solid, t: number): number {
 export function solidHeight(s: Solid, x: number, z: number): number {
   if (x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) return -Infinity
   if (s.kind === 'box') return s.top
-  if (s.kind === 'berm') return bermHeight(s, x, z)
   if (isRound(s)) return roundHeight(s, x, z)
   let t: number
   if (s.dir === '+x') t = (x - s.x0) / (s.x1 - s.x0)

@@ -123,6 +123,11 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 }
 
 /* Fermeture en iris après la mort dans le tunnel */
+/* Mini-carte du labyrinthe */
+#maze-map { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); width: min(400px, 62vw); height: auto; padding: 6px 8px; background: rgba(4, 5, 16, .78); border: 1px solid #3a5cff; border-radius: 8px; pointer-events: none; }
+@media (max-width: 700px) { #maze-map { top: 146px; width: 88vw; } }
+#maze-map[hidden] { display: none; }
+
 #iris {
   position: fixed; left: 50%; top: 46%; width: 250vmax; height: 250vmax; margin: -125vmax 0 0 -125vmax;
   border-radius: 50%; box-shadow: 0 0 0 250vmax #05030d; transform: scale(var(--open, 1)); pointer-events: none;

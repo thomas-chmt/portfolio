@@ -38,9 +38,9 @@ export const popFinds = (n: number, total: number) => pop(findsEl, `${n}/${total
 export function setOnline(n: number) { const el = $('online'); el.hidden = n < 2; el.textContent = `${n} riders online` }
 const raceEl = $('race')
 /** Le chrono de la course du catamaran ; `gate` à -1 : pas de course. */
-export function setRace(time: number, gate: number, total: number) {
-  raceEl.hidden = gate < 0
-  if (gate >= 0) raceEl.textContent = `${time.toFixed(1)} s   ${gate || total}/${total}`
+export function setRace(time: number, passed: number, total: number) {
+  raceEl.hidden = passed < 0
+  if (passed >= 0) raceEl.textContent = `${time.toFixed(1)} s   ${passed}/${total}`
 }
 const inviteEl = $('invite')
 let invited: string | null = null

@@ -12,6 +12,11 @@ export class Ghost {
   mood: Mood = 'hunt'
   /** 0 à 1 : à quel point il est près de sa proie. */
   near = 0
+  /** Croqué : il ne reste que les yeux. */
+  eyes = false
+  /** La peur s'achève : il clignote. */
+  flash = false
+  private body!: THREE.Mesh
 
   private u = { t: { value: 0 }, c: { value: new THREE.Color() }, fear: { value: 0 } }
   private figure = new THREE.Group()
@@ -23,10 +28,10 @@ export class Ghost {
   private next = 0
   private wait = 0
   private o = new THREE.Object3D()
-  private red = new THREE.Color(0.62, 0.002, 0.006)
   private blue = new THREE.Color(0.012, 0.03, 0.8)
+  private white = new THREE.Color(0.75, 0.78, 0.95)
 
-  constructor() {
+  constructor(private tint = new THREE.Color(0.62, 0.002, 0.006)) {
     const skin = new THREE.ShaderMaterial({
       uniforms: this.u, side: THREE.DoubleSide,
       vertexShader: `uniform float t, fear; varying vec3 n, v, q;
@@ -53,7 +58,8 @@ export class Ghost {
     })
     const R = 1.2, top = 1.75, profile = [new THREE.Vector2(R, 0), new THREE.Vector2(R, 0.5), new THREE.Vector2(R, 1)]
     for (let i = 0; i <= 24; i++) { const a = (i / 24) * Math.PI / 2; profile.push(new THREE.Vector2(Math.max(0, Math.cos(a) * R), top + Math.sin(a) * R)) }
-    this.figure.add(new THREE.Mesh(new THREE.LatheGeometry(profile, 72), skin), this.calm, this.scared)
+    this.body = new THREE.Mesh(new THREE.LatheGeometry(profile, 48), skin)
+    this.figure.add(this.body, this.calm, this.scared)
 
     // Colère : grands yeux blancs, pupilles bleues qui suivent la proie
     const ball = new THREE.SphereGeometry(1, 24, 18), white = new THREE.MeshBasicMaterial({ color: 0xc4c8d8 }), iris = new THREE.MeshBasicMaterial({ color: 0x0a14a0 })
@@ -87,8 +93,8 @@ export class Ghost {
     const scared = this.mood === 'fear' || this.mood === 'eaten', on = this.group.visible
     this.u.t.value = t
     this.u.fear.value = scared ? 1 : 0
-    // Sur la fin de la fuite rien ne change : la couleur dit toujours qui mange qui.
-    this.u.c.value.lerp(scared ? this.blue : this.red, 1 - Math.exp(-14 * dt))
+    this.u.c.value.lerp(scared ? (this.flash ? this.white : this.blue) : this.tint, 1 - Math.exp(-(this.flash ? 40 : 14) * dt))
+    this.body.visible = !this.eyes
     this.spark.color.copy(this.u.c.value).multiplyScalar(4)
     this.calm.visible = !scared; this.scared.visible = scared
     const laugh = this.mood === 'gloat' ? Math.abs(Math.sin(t * 11)) : 0
@@ -100,7 +106,7 @@ export class Ghost {
     this.pupils.forEach((p, i) => p.position.set((i ? 0.47 : -0.47) + (i ? -1 : 1) * 0.04 * this.near + look, 1.96 - (this.mood === 'gloat' ? 0.14 : 0.05 * this.near), 1.13))
 
     this.wait -= dt
-    if (on && this.wait <= 0 && this.mood !== 'gloat') {
+    if (on && !this.eyes && this.wait <= 0 && this.mood !== 'gloat') {
       this.wait = 0.035
       const b = this.bits[(this.next = (this.next + 1) % SPARKS)]
       b.p.copy(this.group.position).add(new THREE.Vector3((Math.random() - 0.5) * 2, 0.2 + Math.random() * 1.6, (Math.random() - 0.5) * 2))

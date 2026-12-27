@@ -11,7 +11,8 @@ import { sound } from './audio'
 import { Score } from './score'
 import { touchControls } from './touch'
 import { Portals } from './world/portals'
-import { GhostChase } from './world/chase'
+import { PowerBlock } from './world/mushroom'
+import { PacMaze } from './world/pacmaze'
 import { projectAt } from './world/projects'
 import { Discoveries, zones } from './world/zones'
 import { describe, setOnline, setRanking, setInvite, acceptInvite, setRace, onTalkClick, openCard, showTalk, talkCount, popFinds, setFinds, showCard, showFinale, showNote, setScore, setSpeed, showPlace, showTrick, toggleHelp } from './hud'
@@ -39,10 +40,11 @@ const bike = new BikePhysics()
 const model = new BikeModel()
 const chase = new ChaseCamera()
 world.scene.add(model.root, model.streak.mesh, model.car.fire)
-const ghost = new GhostChase()
+const block = new PowerBlock()
+const ghost = new PacMaze()
 const portals = new Portals()
 const online = new Online(), riders = new Riders(), regatta = new Regatta()
-world.scene.add(ghost.group, portals.group, riders.group, regatta.group)
+world.scene.add(ghost.group, block.group, portals.group, riders.group, regatta.group)
 online.onCount = setOnline
 online.start()
 arcade.onWait = (game) => online.waitFor(game)
@@ -93,7 +95,7 @@ function sync() {
 function goTo(i: number) {
   score.reset()
   const s = spawns[i]
-  bike.spawn(s.x, s.z, s.yaw)
+  bike.spawn(s.x, s.z, s.yaw, s.y)
   sync()
 }
 
@@ -108,6 +110,8 @@ bike.onCrash = () => {
   score.reset()
   showTrick('Wipeout!')
 }
+/** Vrai dès qu'une course a démarré : l'astuce ne sert plus. */
+let raced = false
 bike.onEvent = (e) => {
   if (e === 'loop') {
     score.add(600, 'loop')
@@ -116,11 +120,11 @@ bike.onEvent = (e) => {
   } else {
     sound[e]()
     if (e === 'portal') teleported = true
-    if (e === 'splash') { showTrick('Splash!') }
+    if (e === 'splash') { showTrick('Splash!'); if (!raced) showPlace('Boat race: sail through any yellow gate') }
     if (e === 'ashore') showTrick('Ashore!')
   }
 }
-ghost.onEnter = (on) => { model.munching = on; chase.swing = on ? 0.27 : 0 }
+ghost.onEnter = (on) => { model.munching = on; chase.swing = 0 }
 ghost.onEat = (big) => { sound.chomp(big); model.muncher.bite(big) }
 ghost.onPhase = (p) => {
   sound.ghost(p)
@@ -131,10 +135,18 @@ ghost.onPhase = (p) => {
     chase.drama = 1
   }
   if (p === 'caught') {
-    score.add(800, 'ghost')
-    showTrick('+800')
     finds.unlock(zones.find((z) => z.id === 'ghost')!)
   }
+}
+block.onEvent = (e) => {
+  sound.block(e)
+  if (e === 'grow') { score.add(400, 'mushroom'); showTrick('Super size!') }
+}
+ghost.onWrap = () => { sound.portal(); sync() }
+ghost.onPoints = (points, what) => {
+  score.award(points)
+  if (what !== 'dot') showTrick(`+${points.toLocaleString('en-US')}`)
+  if (what === 'clear') { sound.trick(6); showPlace(`Level ${ghost.level}`) }
 }
 world.setBlast((x, z) => {
   const d = Math.hypot(bike.x - x, bike.z - z)
@@ -147,11 +159,11 @@ world.setGame((what) => {
   showTrick(what === 'dunk' ? 'Slam dunk!' : 'Crunch!')
 })
 world.setRoar((who) => sound.roar(who))
-regatta.onGate = (n) => sound.trick(n)
+regatta.onGate = (n) => { raced = true; sound.trick(n) }
 regatta.onFinish = (time) => {
-  const points = racePoints(time), best = load('race', 0), record = !best || time < best
+  const points = racePoints(time), best = load('race-2', 0), record = !best || time < best
   score.award(points)
-  if (record) save('race', Math.round(time * 100) / 100)
+  if (record) save('race-2', Math.round(time * 100) / 100)
   sound.boost()
   showPlace(`${record && best ? 'New best! ' : ''}${time.toFixed(1)} s: +${points.toLocaleString('en-US')}`)
 }
@@ -203,6 +215,9 @@ function advance(real: number) {
     if ((wasDown && bike.crashed <= 0) || teleported) { teleported = false; sync() } // déplacé d'un coup : pas d'interpolation
   }
   ghost.update(bike, dt)
+  block.update(bike, dt)
+  model.root.scale.setScalar(block.size)
+  chase.size = block.size
   const a = acc / STEP
   pos.set(lerp(prev.x, bike.x, a), lerp(prev.y, bike.y, a) + bike.stepOffset, lerp(prev.z, bike.z, a))
   model.update(bike, pos, input.forward, dt, chase.camera.position)
@@ -215,7 +230,7 @@ function advance(real: number) {
   world.follow(pos)
   world.tick((time += dt), dt, pos, chase.camera.position)
   regatta.update(bike.boat, bike.x, bike.z, time, dt)
-  setRace(regatta.time, regatta.next, regatta.total)
+  setRace(regatta.time, regatta.next < 0 ? -1 : regatta.passed, regatta.total)
   const points = score.total(finds.count, zones.length)
   online.send(bike, model.munching, input.forward, points)
   if ((rankLeft -= dt) <= 0) { rankLeft = 0.5; setRanking(online.ranking(points)); setInvite(online.invite()) }
@@ -251,7 +266,7 @@ goTo(0)
 
 // Accès de debug, absent du build de production.
 if (import.meta.env.DEV) {
-  const game = { online, riders, regatta, ghost, score, finds, sound, bike, model, chase, input, goTo, advance, renderer, world, render: () => view.render() }
+  const game = { online, riders, regatta, ghost, block, score, finds, sound, bike, model, chase, input, goTo, advance, renderer, world, render: () => view.render() }
   Object.assign(window, { game })
   // Essais gardés sur cette machine
   for (const load of Object.values(import.meta.glob<(g: typeof game) => void>('./local/*.ts', { import: 'default' }))) void load().then((run) => run(game))

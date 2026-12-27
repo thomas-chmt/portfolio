@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { buildings, COLORS, SPOTS } from './layout'
-import { glowMat, NEON } from './neon'
+import { NEON } from './neon'
 import { drawIcon, type Icon } from './icons'
 import { canvasTexture } from './texture'
 import { terrainHeight } from './terrain'
@@ -97,18 +97,53 @@ export function easterEggs() {
     }
   }
 
-  // L'épée dans la pierre, dans la clairière entre deux virages
+  // Le lama piñata, plein de butin, dans la clairière entre deux virages
   {
-    const s = SPOTS.sword, y = terrainHeight(s.x, s.z)
-    add(new THREE.DodecahedronGeometry(1.1).scale(1.2, 0.75, 1), std(0x3b4268), s.x, y + 0.3, s.z)
-    const g = new THREE.Group()
-    g.position.set(s.x, y + 1, s.z); g.rotation.z = 0.12; group.add(g)
-    add(box(0.17, 1.5, 0.05), glowMat(NEON.cyan, 2.2), 0, 0.6, 0, g)
-    const gold = std(0xf2b632, { metalness: 0.5, roughness: 0.3 })
-    add(box(0.62, 0.1, 0.13), gold, 0, 1.38, 0, g); add(cyl(0.05, 0.05, 0.4, 8), std(0x7a2a22), 0, 1.62, 0, g); add(new THREE.SphereGeometry(0.09, 10, 8), gold, 0, 1.87, 0, g)
-    const ray = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.9, 15, 20, 1, true), new THREE.MeshBasicMaterial({ color: NEON.cyan, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }))
-    ray.position.set(s.x, y + 7.5, s.z); group.add(ray)
-    ticks.push((t) => { ray.material.opacity = 0.14 + Math.sin(t * 1.3) * 0.05 })
+    const s = SPOTS.llama, g = new THREE.Group(), body = new THREE.Group()
+    g.position.set(s.x, terrainHeight(s.x, s.z), s.z); g.rotation.y = 0.5; g.add(body); group.add(g)
+    const paper = (c: number) => std(c, { emissive: c, emissiveIntensity: 0.3, side: THREE.DoubleSide })
+    const purple = paper(0x7d3fe0), violet = paper(0x5a2bb8), blue = paper(0x35b6f2), pink = paper(0xf062c0), cream = paper(0xf6ead6), gold = paper(0xf7b322), black = std(0x15101f, { flatShading: false })
+    /** Un étage de papier crépon : une jupe évasée au bord découpé en dents. */
+    const tier = (r0: number, r1: number, h: number, stretch: number, m: THREE.Material, x: number, y: number, z: number, n = 28) => {
+      const q = new THREE.CylinderGeometry(r0, r1, h, n, 1, true), p = q.attributes.position
+      for (let k = n + 1; k < p.count; k++) if (k % 2) p.setY(k, p.getY(k) + h * 0.32)
+      return add(q.scale(1, 1, stretch).toNonIndexed(), m, x, y, z, body)
+    }
+    const ball = (r: number, m: THREE.Material, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => { const o = add(new THREE.SphereGeometry(r, 20, 14), m, x, y, z, body); o.scale.set(sx, sy, sz); return o }
+    // Quatre pattes courtes et leurs sabots
+    for (const dx of [-0.4, 0.4]) for (const dz of [-0.68, 0.62]) {
+      add(cyl(0.22, 0.25, 0.22, 14), black, dx, 0.11, dz, body)
+      ;[blue, purple, pink, violet].forEach((m, k) => tier(0.2 + k * 0.015, 0.31 + k * 0.015, 0.34, 1, m, dx, 0.36 + k * 0.24, dz, 14))
+    }
+    // Le tronc, rond et lourd
+    ball(0.78, violet, 0, 1.62, -0.05, 0.94, 0.86, 1.5)
+    ;[[0.62, 0.9, violet], [0.76, 0.94, blue], [0.78, 0.92, purple], [0.7, 0.88, pink], [0.5, 0.78, purple]].forEach(([a, b, m], k) => tier(a as number, b as number, 0.36, 1.42, m as THREE.Material, 0, 1.2 + k * 0.23, -0.05))
+    // Le cou, un peu vers l'avant
+    ;[purple, blue, violet, pink, purple, blue, violet].forEach((m, k) => tier(0.3 - k * 0.006, 0.45 - k * 0.012, 0.33, 1, m, 0, 2.18 + k * 0.21, 0.72 + k * 0.035, 20))
+    // La tête : crâne violet, long museau crème, sourire et deux grandes dents
+    ball(0.46, purple, 0, 3.86, 1.04, 0.95, 0.98, 1.05)
+    tier(0.4, 0.55, 0.26, 1.05, violet, 0, 3.72, 1, 20)
+    ball(0.33, cream, 0, 3.68, 1.52, 1.02, 0.78, 1.15)
+    for (const dx of [-0.1, 0.1]) { ball(0.04, black, dx, 3.8, 1.87); add(box(0.11, 0.13, 0.05), std(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.4 }), dx * 0.62, 3.5, 1.84, body) }
+    const smile = add(new THREE.TorusGeometry(0.2, 0.025, 6, 16, Math.PI), black, 0, 3.66, 1.84, body); smile.rotation.x = Math.PI + 0.15
+    // De gros yeux ronds, un peu perdus
+    for (const e of [-1, 1]) {
+      ball(0.21, std(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.5, flatShading: false }), e * 0.29, 4, 1.36, 0.95, 1.1, 0.7)
+      ball(0.1, black, e * 0.29 + 0.03, 4 + e * 0.045, 1.49, 1, 1, 0.5)
+      // Les oreilles, longues et droites, roses dedans
+      const ear = ball(0.15, purple, e * 0.27, 4.5, 0.92, 0.8, 2.5, 0.6), inner = ball(0.1, pink, e * 0.27, 4.5, 1, 0.7, 2.4, 0.5)
+      ear.rotation.z = inner.rotation.z = -e * 0.2
+    }
+    for (let k = 0; k < 5; k++) { const lock = add(new THREE.ConeGeometry(0.11, 0.42, 6), [pink, blue][k % 2], (k - 2) * 0.09, 4.38 - Math.abs(k - 2) * 0.03, 1.12, body); lock.rotation.set(0.7, 0, -(k - 2) * 0.22) }
+    // Le licol doré, le tapis de selle à pompons et la queue
+    const strap = add(new THREE.TorusGeometry(0.35, 0.04, 8, 28), gold, 0, 3.72, 1.42, body); strap.scale.set(1, 0.86, 1)
+    const collar = add(new THREE.TorusGeometry(0.42, 0.06, 8, 28), gold, 0, 2.4, 0.76, body); collar.rotation.x = Math.PI / 2
+    ball(0.13, gold, 0, 2.28, 1.2)
+    const rug = add(new THREE.CylinderGeometry(1.03, 1.03, 0.9, 28, 1, true, -1.25, 2.5).rotateX(-Math.PI / 2), gold, 0, 1.45, -0.15, body); rug.scale.y = 0.98
+    for (const z of [-0.6, 0.3]) { const hem = add(new THREE.TorusGeometry(1.05, 0.05, 8, 28, 2.5).rotateZ(Math.PI / 2 - 1.25), blue, 0, 1.45, z, body); hem.scale.y = 0.98 }
+    for (const e of [-1, 1]) for (const z of [-0.5, -0.15, 0.2]) ball(0.08, pink, e * 1.01, 1.72, z)
+    ;[blue, pink, purple].forEach((m, k) => tier(0.05, 0.2 - k * 0.02, 0.32, 1, m, 0, 1.55 + k * 0.17, -1.28 + k * 0.03, 12))
+    ticks.push((t) => { const beat = Math.sin(t * 3.4); body.position.y = Math.max(0, beat) * 0.28; body.rotation.z = Math.sin(t * 1.7) * 0.07; body.scale.y = 1 - Math.max(0, -beat) * 0.05 })
   }
 
   // L'arrêt de bus sous la pluie, version forêt : un banc, un panneau, un parapluie oublié

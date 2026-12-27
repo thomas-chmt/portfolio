@@ -3,9 +3,10 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildings, cars, pads, posts, solids, type Building } from './layout'
 import { drawIcon, type Icon } from './icons'
 import { seeded } from './math'
-import { arcPoint, contour, isRound, profilePoints, solidHeight, type Solid } from './solids'
+import { contour, isRound, profilePoints, solidHeight, type Solid } from './solids'
 import { canvasTexture } from './texture'
-import { BAY } from './terrain'
+import { buildable } from './outskirts'
+import { BAY, WATER } from './terrain'
 import { groundHeight } from './world'
 
 /** Palette néon. `glow()` pousse une couleur au-dessus de 1 pour que le bloom l'attrape. */
@@ -86,17 +87,6 @@ function edges() {
       }
       continue
     }
-    if (s.kind === 'berm') {
-      const c = s.arc!, n = 60
-      const q = (r: number, k: number): P3 => { const [x, z] = arcPoint(c, r, c.sweep * (0.001 + 0.998 * k)); return [x, Math.max(solidHeight(s, x, z), groundHeight(x, z)) + 0.03, z] }
-      for (const [t, color, power, w] of [[1, NEON.pink, 2.2, 0.1], [0.72, NEON.cyan, 1.2, 0.05], [0.42, NEON.violet, 1, 0.05]]) {
-        const r = c.r0 + (c.r1 - c.r0) * t
-        for (let k = 0; k < n; k++) lines.push({ a: q(r, k / n), b: q(r, (k + 1) / n), color: glow(color, power), w })
-      }
-      // Des chevrons dans le sens du virage
-      for (let k = 0.16; k < 0.9; k += 0.12) for (const side of [-1, 1]) lines.push({ a: q((c.r0 + c.r1) / 2 + 0.4, k + 0.022), b: q((c.r0 + c.r1) / 2 + 0.4 + side * 1.4, k - 0.022), color: glow(NEON.acid, 1.8), w: 0.1 })
-      continue
-    }
     if (s.kind === 'stairs') {
       const n = s.steps ?? 8, c = glow(NEON.cyan, 0.75)
       for (let i = 0; i < n; i++) { const y = s.base + (h * (i + 1)) / n; lines.push({ a: at(s, i / n, y, 0), b: at(s, i / n, y, 1), color: c, w: 0.035 }) }
@@ -170,13 +160,14 @@ function pools() {
 /** Mégatours à l'horizon : fenêtres calculées dans le shader, une seule géométrie. */
 function skyline() {
   const N = 230, rnd = seeded(23), wall = seeded(61)
-  // Autour de la baie, des tours serrées ferment l'horizon : [x, z, largeur, profondeur]
+  // De chaque côté de la baie, des tours serrées tiennent la côte ; au sud la mer reste ouverte : [x, z, largeur, profondeur]
   const bay: [number, number, number, number][] = []
-  for (let x = -132; x < 132; x += 22) { const d = 20 + wall() * 14; bay.push([x + 11, BAY.z1 + 3 + d / 2, 21.4, d]) }
   for (const s of [-1, 1]) for (let z = 304; z < BAY.z1; z += 20) {
     const w = 20 + wall() * 14, back = s > 0 && z < 326 ? 11 : 0 // en retrait derrière la pente de l'est
     bay.push([s * (BAY.x + 3 + back + w / 2), z + 10, w, 19.9])
   }
+  // Et quelques tours seules au large, espacées : l'horizon passe entre elles
+  for (const [x, z] of [[-215, 500], [-120, 585], [-52, 700], [66, 640], [142, 520], [235, 610], [-300, 660], [330, 730]]) bay.push([x, z, 22 + wall() * 12, 22 + wall() * 12])
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.ShaderMaterial({
     uniforms: { haze: { value: new THREE.Color(HAZE) } },
     vertexShader: `varying vec3 p; varying vec3 n; varying vec3 tint; varying float dist; varying float seed; varying float top;
@@ -200,11 +191,12 @@ function skyline() {
   }), N + bay.length)
   const o = new THREE.Object3D(), colors = [NEON.pink, NEON.cyan, NEON.violet, NEON.cyan, NEON.orange].map((c) => new THREE.Color(c))
   for (let i = 0; i < N; i++) {
-    const a = rnd() * Math.PI * 2, near = i < 60, r = near ? 215 + rnd() * 60 : 290 + rnd() * 250
-    const w = 18 + rnd() * 30
-    // Le nord est caché par la montagne : les tours y sont plus hautes.
-    o.position.set(Math.cos(a) * r, -30, Math.sin(a) * r * 1.05 - 20 + Math.max(0, Math.sin(a)) * 230)
-    o.scale.set(w, (near ? 60 : 90) + rnd() ** 2 * 190 + (Math.sin(a) < -0.4 ? 40 : 0), 18 + rnd() * 30)
+    const near = i < 90, w = 18 + rnd() * 30
+    // Une rue bordée de tours de chaque côté, puis la ville qui s'éloigne le long de la côte
+    let x = 0, z = 0
+    do { x = (near ? 185 + rnd() * 75 : 270 + rnd() * 330) * (rnd() < 0.5 ? -1 : 1); z = -190 + rnd() * (near ? 480 : 760) } while (!buildable(x, z, w / 2))
+    o.position.set(x, -30, z)
+    o.scale.set(w, (near ? 60 : 90) + rnd() ** 2 * 190, 18 + rnd() * 30)
     o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); mesh.setColorAt(i, colors[i % 5])
   }
   bay.forEach(([x, z, w, d], i) => {
@@ -212,7 +204,21 @@ function skyline() {
     o.updateMatrix(); mesh.setMatrixAt(N + i, o.matrix); mesh.setColorAt(N + i, colors[(i * 2) % 5])
   })
   mesh.frustumCulled = false
-  return mesh
+  // Les tours de la mer flottent sur des pontons : une dalle sombre, un liseré à la ligne d'eau, un autre sur le bord
+  const slab = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x151a34, roughness: 0.5 }), bay.length)
+  const rims: Line[] = []
+  bay.forEach(([x, z, w, d], i) => {
+    const hx = w / 2 + 2.4, hz = d / 2 + (Math.abs(x) < 150 && z < BAY.z1 ? 0 : 2.4), top = WATER + 1.7, c = colors[(i * 2) % 5]
+    o.position.set(x, top - 2, z); o.scale.set(hx * 2, 4, hz * 2); o.updateMatrix(); slab.setMatrixAt(i, o.matrix)
+    for (const [y, power, t] of [[WATER + 0.12, 2.2, 0.35], [top, 1.4, 0.14]]) {
+      const p: P3[] = [[x - hx, y, z - hz], [x + hx, y, z - hz], [x + hx, y, z + hz], [x - hx, y, z + hz]], color = c.clone().multiplyScalar(power)
+      p.forEach((q, k) => { if (hz > d / 2 || k % 2) rims.push({ a: q, b: p[(k + 1) % 4], color, w: t }) })
+    }
+  })
+  slab.frustumCulled = false
+  const group = new THREE.Group()
+  group.add(mesh, slab, tubes(rims))
+  return group
 }
 
 /** Files de voitures volantes entre les tours. */
