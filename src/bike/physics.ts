@@ -289,7 +289,7 @@ export class BikePhysics {
 
   /** La neige : moins de frottement, moins de frein, et la trajectoire suit le guidon avec un temps de retard. */
   private glide(dt: number, input: Input, turned: number) {
-    const g = glideAt(this.x, this.z)
+    const g = this.y > -4 ? glideAt(this.x, this.z) : null // pas de neige dans le métro, dessous
     if (!g) { this.slip = 0; return false }
     const v = this.speed, way = Math.sign(v)
     if (Math.abs(v) > 0.6) this.speed += way * (g.drag * v * v + g.roll + (input.back && v > 0.3 ? g.brake : 0)) * dt

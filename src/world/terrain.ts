@@ -2,7 +2,7 @@ import { islandHeight, onIsland } from './island-ground'
 import { boreMouth, BORE, carve, inBore } from './landing'
 import { clamp, lerp, smoothstep } from './math'
 import { grade, roadAt } from './pass'
-import { levelRoad } from './rainbow-ground'
+import { levelRoad } from './circuit-ground'
 import { inSubwayPit, subwayHeight, subwayRoof } from './subway-ground'
 import { blendSnow, onSnowGrid, snowHeight } from './snow-ground'
 

@@ -3,12 +3,14 @@ import type { BikePhysics } from '../bike/physics'
 import { drawIcon, type Icon } from './icons'
 import { mergeStatic } from './merge'
 import { glow, glowMat, NEON, tubes, type Line, type P3 } from './neon'
-import { BENCHES, CANOPY, GATES, ROOMS, SUB, WAYS, wayHeight, type Style } from './subway-ground'
+import { BENCHES, CANOPY, DOOR, GATES, NICHES, ROOMS, STATIONS, SUB, WAYS, wayHeight, type Style } from './subway-ground'
 import { CARS, DECK, HALF, Subway, WAGON } from './subway-train'
 import { ROOF } from './terrain'
 import { canvasTexture } from './texture'
 
-const TINT: Record<Style, number> = { city: NEON.pink, line: NEON.violet, arcade: NEON.acid, port: NEON.cyan, way: NEON.violet }
+const TINT: Record<Style, number> = { lake: 0x8fd8ff, city: NEON.pink, line: NEON.violet, port: NEON.cyan, way: NEON.violet }
+/** La couleur de chaque bouche, dans l'ordre de `WAYS`. */
+const MOUTH = [NEON.pink, NEON.cyan, 0x8fd8ff]
 const css = (c: number) => '#' + new THREE.Color(c).getHexString()
 type Pt = [number, number]
 
@@ -46,7 +48,7 @@ function emblem(c: CanvasRenderingContext2D, x: number, y: number, s: number, co
   c.beginPath(); c.moveTo(-0.45, 0.76); c.lineTo(0.45, 0.76); c.stroke(); c.restore()
 }
 
-/** Le métro : les galeries, les stations, les deux bouches et la rame. */
+/** Le métro : les galeries, les stations, les trois bouches et la rame. */
 export class SubwayView {
   readonly group = new THREE.Group()
   readonly trains: Subway
@@ -79,7 +81,7 @@ export class SubwayView {
     this.deep.visible = !surface || dist < 70
     this.mouths.visible = dist < 420
     if (!this.deep.visible) return
-    const t = this.trains.train, blink = Math.sin(this.time * 9) > 0, open = t.stop >= 0 && !t.last
+    const t = this.trains.train, blink = Math.sin(this.time * 9) > 0, open = t.open
     this.rame.visible = !t.away
     this.rame.position.set(SUB.axis, SUB.bed, t.z); this.rame.rotation.y = t.dir > 0 ? 0 : Math.PI
     this.edge.color.copy(t.alert && blink ? this.red : this.calm)
@@ -103,7 +105,7 @@ export class SubwayView {
     }
     for (const w of WAYS) for (let x = w.x0; x < w.x1; x++) for (let z = Math.min(w.top, w.foot); z < Math.max(w.top, w.foot); z++) {
       const pit = z + 0.5 > Math.min(w.open, w.top) && z + 0.5 < Math.max(w.open, w.top)
-      cells.set(id(x, z), { style: 'way', floor: (k) => wayHeight(w, k), roof: pit ? () => 0 : (k) => Math.min(ROOF, wayHeight(w, k) + SUB.clear), pit })
+      cells.set(id(x, z), { style: 'way', floor: (k) => wayHeight(w, k), roof: pit ? () => w.y : (k) => Math.min(ROOF, wayHeight(w, k) + SUB.clear), pit })
     }
     const lots = new Map<string, { pos: number[]; uv: number[] }>()
     const quad = (name: string, p: P3[], uv: Pt[]) => {
@@ -158,7 +160,7 @@ export class SubwayView {
     const n = Math.floor((z1 - z0) / 1.6), ties = new THREE.InstancedMesh(new THREE.BoxGeometry(3, 0.06, 0.4), wood, n), o = new THREE.Object3D()
     for (let i = 0; i < n; i++) { o.position.set(axis, bed + 0.03, z0 + 0.8 + i * 1.6); o.updateMatrix(); ties.setMatrixAt(i, o.matrix) }
     ties.computeBoundingSphere(); this.deep.add(ties)
-    this.box(this.deep, this.edge, [track + 0.04, track + 0.24], [SUB.floor - 0.02, SUB.floor + 0.02], [z0, z1])
+    for (const r of STATIONS) this.box(this.deep, this.edge, [track + 0.04, track + 0.24], [SUB.floor - 0.02, SUB.floor + 0.02], [r.z0, r.z1])
     const bars = new THREE.Group()
     for (const [z, s] of [[z0, -1], [z1, 1]]) {
       const end = z + s * tube, lo = Math.min(z, end), hi = Math.max(z, end), top = bed + 6
@@ -173,9 +175,22 @@ export class SubwayView {
       for (let y = 0.7; y < 5.6; y += 0.8) this.box(bars, this.bars, [x0 + 0.1, track - 0.1], [bed + y - 0.025, bed + y + 0.025], [q - 0.025, q + 0.025])
     }
     this.deep.add(mergeStatic(bars))
+    // Le tunnel : une arche tous les 8 m, de la couleur d'une station vers celle de la suivante, et une veilleuse verte par niche
+    const tones = STATIONS.map((r) => glow(TINT[r.style], 1.1))
+    for (const r of ROOMS) {
+      if (r.style !== 'line') continue
+      const top = SUB.roof - 0.1, niche = r.x0 !== x0, from = r.z0 < STATIONS[1].z0 ? 0 : 1
+      if (niche) { lines.push({ a: [track - 0.06, SUB.floor + 3, r.z0 + 0.4], b: [track - 0.06, SUB.floor + 3, r.z1 - 0.4], color: this.go, w: 0.14 }); continue }
+      for (let z = r.z0 + 4; z < r.z1; z += 8) {
+        const color = tones[from].clone().lerp(tones[from + 1], (z - r.z0) / (r.z1 - r.z0))
+        lines.push({ a: [x0 + 0.08, bed, z], b: [x0 + 0.08, top, z], color, w: 0.08 }, { a: [x0 + 0.08, top, z], b: [track - 0.08, top, z], color, w: 0.08 })
+        if (!NICHES.some((n) => z >= n.z0 && z <= n.z1)) lines.push({ a: [track - 0.08, top, z], b: [track - 0.08, bed, z], color, w: 0.08 })
+      }
+      for (let z = r.z0 + 8; z < r.z1; z += 24) lines.push({ a: [axis, top, z - 1.5], b: [axis, top, z + 1.5], color: glow(0xffc37a, 1.5), w: 0.16 })
+    }
     // Deux files de lampes au plafond, et deux lignes le long du mur, côté voie
-    for (let z = z0 + 3; z < z1 - 3; z += 6) for (const x of [axis, -76]) lines.push({ a: [x, SUB.roof - 0.12, z], b: [x, SUB.roof - 0.12, z + 4], color: glow(x === axis ? NEON.cyan : 0xd8e6ff, 1.5), w: 0.18 })
-    for (const r of ROOMS.slice(0, 6)) for (const y of [3.4, 6.5]) lines.push({ a: [x0 + 0.06, SUB.floor + y, r.z0], b: [x0 + 0.06, SUB.floor + y, r.z1], color: glow(TINT[r.style], 1.5), w: 0.09 })
+    for (const r of STATIONS) for (let z = r.z0 + 3; z < r.z1 - 3; z += 6) for (const x of [axis, -76]) lines.push({ a: [x, SUB.roof - 0.12, z], b: [x, SUB.roof - 0.12, z + 4], color: glow(x === axis ? NEON.cyan : 0xd8e6ff, 1.5), w: 0.18 })
+    for (const r of STATIONS) for (const y of [3.4, 6.5]) lines.push({ a: [x0 + 0.06, SUB.floor + y, r.z0], b: [x0 + 0.06, SUB.floor + y, r.z1], color: glow(TINT[r.style], 1.5), w: 0.09 })
   }
 
   private stations(fixed: THREE.Group, lines: Line[]) {
@@ -189,8 +204,8 @@ export class SubwayView {
     const mark = glowMat(0x4dff9a, 1.6)
     for (const [x0, x1, z0, z1, h] of GATES) { this.box(fixed, steel, [x0, x1], [F, F + h], [z0, z1]); this.box(fixed, mark, [x0 + 0.15, x1 - 0.15], [F + h, F + h + 0.04], [z0 + 0.12, z1 - 0.12]) }
     // Le cadre de l'ouverture vers la salle d'arcade, vu des deux côtés
-    const acid = glow(NEON.acid, 2)
-    for (const x of [-67.06, -65.9]) lines.push({ a: [x, F, 49.9], b: [x, R + 0.06, 49.9], color: acid, w: 0.16 }, { a: [x, R + 0.06, 49.9], b: [x, R + 0.06, 62.1], color: acid, w: 0.16 }, { a: [x, R + 0.06, 62.1], b: [x, F, 62.1], color: acid, w: 0.16 })
+    const acid = glow(NEON.acid, 2), d0 = DOOR.z0 - 0.1, d1 = DOOR.z1 + 0.1
+    for (const x of [-67.06, -65.9]) lines.push({ a: [x, F, d0], b: [x, R + 0.06, d0], color: acid, w: 0.16 }, { a: [x, R + 0.06, d0], b: [x, R + 0.06, d1], color: acid, w: 0.16 }, { a: [x, R + 0.06, d1], b: [x, F, d1], color: acid, w: 0.16 })
     // Le nom de chaque station est une image, en grand sur le mur d'en face, au-dessus de la voie
     const sign = (icon: Icon, tint: number, at: number[]) => {
       const map = canvasTexture(768, 256, (c) => {
@@ -200,23 +215,23 @@ export class SubwayView {
       const m = new THREE.MeshBasicMaterial({ map, color: new THREE.Color(1.4, 1.4, 1.4) })
       for (const z of at) { const o = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 2.2), m); o.position.set(SUB.x0 + 0.08, F + 5, z); o.rotation.y = Math.PI / 2; this.deep.add(o) }
     }
-    sign('house', TINT.city, [-72, -54]); sign('joystick', TINT.arcade, [47, 65]); sign('fish', TINT.port, [111, 128])
+    sign('flake', TINT.lake, [-467, -449]); sign('house', TINT.city, [-72, -54]); sign('fish', TINT.port, [111, 128])
     // Le plan de la ligne : trois arrêts, trois images
     const plan = canvasTexture(900, 300, (c) => {
       c.fillStyle = '#d8e6ff'; c.fillRect(0, 0, 900, 300); c.strokeStyle = '#5a2bb8'; c.lineWidth = 22; c.beginPath(); c.moveTo(120, 215); c.lineTo(780, 215); c.stroke()
-      for (const [x, i, k] of [[120, 'house', '#c01a56'], [450, 'joystick', '#8a7a00'], [780, 'fish', '#0b7f96']] as [number, Icon, string][]) { c.fillStyle = '#fff'; c.beginPath(); c.arc(x, 215, 26, 0, 7); c.fill(); c.strokeStyle = '#12162a'; c.lineWidth = 10; c.stroke(); drawIcon(c, i, x, 100, 62, k) }
+      for (const [x, i, k] of [[120, 'flake', '#2f6fc0'], [450, 'house', '#c01a56'], [780, 'fish', '#0b7f96']] as [number, Icon, string][]) { c.fillStyle = '#fff'; c.beginPath(); c.arc(x, 215, 26, 0, 7); c.fill(); c.strokeStyle = '#12162a'; c.lineWidth = 10; c.stroke(); drawIcon(c, i, x, 100, 62, k) }
     })
     const paper = new THREE.MeshStandardMaterial({ map: plan, emissive: 0xffffff, emissiveMap: plan, emissiveIntensity: 0.4 })
-    for (const [x, z] of [[-67, 68], [-67, 120], [-61, -69.5]]) { this.box(fixed, steel, [x - 0.06, x], [F + 2.2, F + 3.8], [z - 2.3, z + 2.3]); const m = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.46), paper); m.position.set(x - 0.08, F + 3, z); m.rotation.y = -Math.PI / 2; this.deep.add(m) }
+    for (const [x, z] of [[-54, -463], [-67, 116.6], [-61, -69.5]]) { this.box(fixed, steel, [x - 0.06, x], [F + 2.2, F + 3.8], [z - 2.3, z + 2.3]); const m = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.46), paper); m.position.set(x - 0.08, F + 3, z); m.rotation.y = -Math.PI / 2; this.deep.add(m) }
     // Distributeurs, encastrés dans le mur
-    for (const [x, z, c] of [[-67, 115, NEON.pink], [-67, 75, NEON.cyan], [-61, -58, NEON.cyan]]) {
+    for (const [x, z, c] of [[-67, 106.5, NEON.pink], [-54, -470, NEON.cyan], [-61, -58, NEON.cyan]]) {
       this.box(fixed, dark, [x - 0.12, x], [F, F + 2.4], [z - 0.8, z + 0.8]); this.box(fixed, glowMat(c, 1.2), [x - 0.16, x - 0.12], [F + 0.8, F + 2.1], [z - 0.6, z + 0.3])
       for (let i = 0; i < 3; i++) this.box(fixed, dark, [x - 0.19, x - 0.15], [F + 1 + i * 0.4, F + 1.06 + i * 0.4], [z - 0.6, z + 0.3])
     }
 
     // Clin d'œil : un mur de brique, et un chariot à bagages à moitié passé au travers
     {
-      const x = -65, z = SUB.z0, brick = canvasTexture(256, 512, (c) => { c.fillStyle = '#2a1420'; c.fillRect(0, 0, 256, 512); for (let j = 0; j < 16; j++) for (let i = -1; i < 4; i++) { c.fillStyle = (i + j * 3) % 4 ? '#a04a3c' : '#8a3a34'; c.fillRect(i * 85 + (j % 2) * 42 + 3, j * 32 + 3, 79, 26) } })
+      const x = -65, z = STATIONS[1].z0, brick = canvasTexture(256, 512, (c) => { c.fillStyle = '#2a1420'; c.fillRect(0, 0, 256, 512); for (let j = 0; j < 16; j++) for (let i = -1; i < 4; i++) { c.fillStyle = (i + j * 3) % 4 ? '#a04a3c' : '#8a3a34'; c.fillRect(i * 85 + (j % 2) * 42 + 3, j * 32 + 3, 79, 26) } })
       this.box(fixed, new THREE.MeshStandardMaterial({ map: brick, emissive: 0xffffff, emissiveMap: brick, emissiveIntensity: 0.35, roughness: 0.9 }), [x - 1.8, x + 1.8], [F, R], [z, z + 0.08])
       const brass = this.std(0xc79a4a, { metalness: 0.6, roughness: 0.3 }), trunk = this.std(0x7a3a1c, { emissive: 0x3a1a0c }), y = F + 0.35, f = z + 0.08
       this.box(fixed, brass, [x - 0.55, x + 0.55], [y, y + 0.08], [f, f + 0.9])
@@ -228,7 +243,7 @@ export class SubwayView {
     }
   }
 
-  /** Les deux bouches : marquise, emblème lumineux, globes verts, et des arches jusqu'au quai. */
+  /** Les trois bouches : marquise, emblème lumineux, globes verts, et des arches jusqu'au quai. */
   private entrances() {
     const fixed = new THREE.Group(), lines: Line[] = [], ribs: Line[] = [], steel = this.std(0x222845, { metalness: 0.4 }), roof = this.std(0x1f5a52, { metalness: 0.3, emissive: 0x0b2a28 })
     const globe = glowMat(0x4dff9a, 1.5)
@@ -240,19 +255,19 @@ export class SubwayView {
     })
     const bright = new THREE.MeshBasicMaterial({ map: face, color: new THREE.Color(1.5, 1.5, 1.5) })
     WAYS.forEach((w, i) => {
-      const c = CANOPY[i], cx = (c.x0 + c.x1) / 2, tint = i ? NEON.cyan : NEON.pink
+      const c = CANOPY[i], cx = (c.x0 + c.x1) / 2, tint = MOUTH[i]
       this.box(fixed, roof, [c.x0, c.x1], [c.y, c.y + 0.4], [c.z0, c.z1])
-      for (const [x, z] of c.posts) this.box(fixed, steel, [x - 0.2, x + 0.2], [0, c.y], [z - 0.2, z + 0.2])
+      for (const [x, z] of c.posts) this.box(fixed, steel, [x - 0.2, x + 0.2], [w.y, c.y], [z - 0.2, z + 0.2])
       const y = c.y + 0.2, at = (x: number, z: number): P3 => [x, y, z]
       lines.push({ a: at(c.x0 - 0.02, c.z0), b: at(c.x0 - 0.02, c.z1), color: glow(tint, 2), w: 0.12 }, { a: at(c.x1 + 0.02, c.z0), b: at(c.x1 + 0.02, c.z1), color: glow(tint, 2), w: 0.12 }, { a: at(c.x0, c.z1 + 0.02), b: at(c.x1, c.z1 + 0.02), color: glow(tint, 2), w: 0.12 })
       this.box(fixed, steel, [cx - 3.7, cx + 3.7], [c.y + 0.4, c.y + 3.5], [c.z1 - 0.5, c.z1 - 0.2])
       const s = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 3), bright); s.position.set(cx, c.y + 1.95, c.z1 - 0.18); this.mouths.add(s)
       // Globes verts posés sur le bout des parapets
-      for (const x of [w.x0 - (i ? 0.5 : 0.2), w.x1 + 0.5]) {
-        this.box(fixed, steel, [x - 0.06, x + 0.06], [0.9, 2.5], [w.top - 0.5, w.top - 0.38])
-        const g = new THREE.Mesh(new THREE.SphereGeometry(0.36, 18, 14), globe); g.position.set(x, 2.8, w.top - 0.44); fixed.add(g)
+      for (const x of [w.x0 - (i === 1 ? 0.5 : 0.2), w.x1 + (i === 2 ? 0.2 : 0.5)]) {
+        this.box(fixed, steel, [x - 0.06, x + 0.06], [w.y + 0.9, w.y + 2.5], [w.top - 0.5, w.top - 0.38])
+        const g = new THREE.Mesh(new THREE.SphereGeometry(0.36, 18, 14), globe); g.position.set(x, w.y + 2.8, w.top - 0.44); fixed.add(g)
       }
-      for (const x of [w.x0 + 0.08, w.x1 - 0.08]) ribs.push({ a: [x, 0.1, w.top], b: [x, SUB.floor + 0.1, w.foot], color: glow(tint, 1.9), w: 0.13 })
+      for (const x of [w.x0 + 0.08, w.x1 - 0.08]) ribs.push({ a: [x, w.y + 0.1, w.top], b: [x, SUB.floor + 0.1, w.foot], color: glow(tint, 1.9), w: 0.13 })
       const down = Math.sign(w.foot - w.top)
       ribs.push({ a: [w.x0, ROOF, w.open - down * 0.06], b: [w.x1, ROOF, w.open - down * 0.06], color: glow(tint, 2), w: 0.14 })
       for (let z = w.open + down * 2; (w.foot - z) * down > 1; z += down * 5) {

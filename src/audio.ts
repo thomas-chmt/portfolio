@@ -148,7 +148,7 @@ class Sound {
     if (e === 'erupt') { this.burst(160, 1.4, 0.9); this.tone(70, 28, 1.1, 0.5); this.burst(900, 0.5, 0.3, 'bandpass') }
     if (e === 'hatch') { this.burst(2400, 0.12, 0.4, 'bandpass'); [660, 880, 990, 1320].forEach((f, i) => this.tone(f, f * 1.12, 0.14, 0.14, 'triangle', 0.15 + i * 0.12)) }
   }
-  train(e: 'horn' | 'doors' | 'run' | 'board' | 'hit', near: number) {
+  train(e: 'horn' | 'doors' | 'run' | 'board' | 'hit' | 'back', near: number) {
     if (e === 'horn') for (const d of [0, 0.42]) for (const f of [311, 392]) this.tone(f, f * 0.98, 0.34, 0.14 * near, 'sawtooth', d)
     if (e === 'doors') { [784, 659, 523].forEach((f, i) => this.tone(f, f, 0.3, 0.13 * near, 'triangle', i * 0.16)); this.burst(2600, 0.5, 0.16 * near, 'highpass', 0.5) }
     if (e === 'run') { this.burst(230, 0.26, 0.42 * near); this.burst(1700, 0.05, 0.12 * near, 'bandpass'); this.burst(1700, 0.05, 0.1 * near, 'bandpass', 0.08) }

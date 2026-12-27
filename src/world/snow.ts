@@ -6,6 +6,7 @@ import { load, save } from '../storage'
 import { clamp, damp, lerp, seeded, smoothstep, wrapAngle } from './math'
 import { mergeStatic } from './merge'
 import { glow, glowMat, NEON, tubes, type Line, type P3 } from './neon'
+import { inSubwayPit } from './subway-ground'
 import { CABIN, glideAt, LAKE, LIFT, onLake, pines, SLALOM, slalomX, SNOW, snowGrid, SNOWMAN, YETI } from './snow-ground'
 import { terrainHeight } from './terrain'
 
@@ -33,6 +34,8 @@ export function snowPaint(sh: { vertexShader: string; fragmentShader: string }) 
         return mix(mix(snowHash(i), snowHash(i + vec2(1., 0.)), f.x), mix(snowHash(i + vec2(0., 1.)), snowHash(i + vec2(1., 1.)), f.x), f.y); }`)
     .replace('#include <roughnessmap_fragment>', `
       float snowK = 1. - smoothstep(-190., -181., vGround.z + sin(vGround.x * .8) * 1.2 + sin(vGround.x * .23 + 1.) * 1.6);
+      // Au-dessus de Monaco, la neige ne tient que sur les hauteurs
+      snowK *= mix(1., smoothstep(30., 46., vGround.y + sin(vGround.x * .17) * 3.), smoothstep(126., 136., abs(vGround.x)));
       vec2 lakeP = (vGround.xz - vec2(${f(LAKE.x)}, ${f(LAKE.z)})) / vec2(${f(LAKE.rx)}, ${f(LAKE.rz)});
       float iceK = snowK * (1. - smoothstep(.96, 1.02, length(lakeP) + sin(vGround.x * .9 + vGround.z * .6) * .012));
       float rockK = (1. - smoothstep(.5, .64, normalize(vSlope).y + sin(vGround.x * .9 + vGround.y * .7) * .05)) * smoothstep(14., 26., vGround.y);
@@ -213,7 +216,7 @@ export class Snow {
     this.run.update(b, dt); this.lift.update(b, dt)
     // Depuis la ville, la crête cache toute la vallée ; il ne reste que les pics
     this.land.visible = b.z < 230
-    this.near.visible = b.z < -60 || (b.y > 44 && b.z < 120)
+    this.near.visible = b.y > -8 && (b.z < -60 || (b.y > 44 && b.z < 120)) // rien de tout ça depuis le métro, dessous
     if (this.near.visible) for (const f of this.ticks) f(this.time, dt, b, eye)
   }
 
@@ -237,7 +240,7 @@ export class Snow {
     for (let j0 = 0; j0 < rows; j0 += step) {
       const g = new THREE.BufferGeometry(), idx: number[] = [], j1 = Math.min(rows, j0 + step)
       for (const [name, a] of Object.entries(shared)) g.setAttribute(name, a)
-      for (let j = j0; j < j1; j++) for (let i = 0; i < NX - 1; i++) { const a = j * NX + i, b = a + 1, c = a + NX, d = c + 1; idx.push(a, c, b, b, c, d) }
+      for (let j = j0; j < j1; j++) for (let i = 0; i < NX - 1; i++) { if (inSubwayPit(SNOW.x0 + i + 0.5, SNOW.z0 + j + 0.5)) continue; const a = j * NX + i, b = a + 1, c = a + NX, d = c + 1; idx.push(a, c, b, b, c, d) }
       g.setIndex(idx)
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 45, SNOW.z0 + (j0 + j1) / 2), Math.hypot(NX / 2, step / 2, 55))
       const m = new THREE.Mesh(g, ground); m.receiveShadow = true; this.land.add(m)
@@ -443,7 +446,7 @@ export class Snow {
     const FLIGHT = 1.5, last = new THREE.Vector3(), pace = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3()
     let clock = 0, wind = 0, yaw = 1.2, awake = false
     this.ticks.push((t, dt, b) => {
-      const d = Math.hypot(b.x - YETI.x, b.z - YETI.z), seen = d < 78 && b.z < -262 && !b.rail && b.crashed <= 0 && this.run.next < 0
+      const d = Math.hypot(b.x - YETI.x, b.z - YETI.z), seen = d < 78 && b.z < -262 && !b.rail && b.crashed <= 0 && b.y > 0 && this.run.next < 0
       if (dt > 0) { n.set(b.x, b.y, b.z).sub(last); if (n.length() < 3) pace.lerp(n.divideScalar(dt), 1 - Math.exp(-4 * dt)) }
       last.set(b.x, b.y, b.z)
       if (seen && !awake) { clock = Math.max(clock, 1.2); this.onEvent('roar') }
@@ -541,7 +544,7 @@ export class Snow {
     })
     const cloud = new THREE.Points(g, m); cloud.frustumCulled = false; this.near.add(cloud)
     this.ticks.push((t, _dt, _b, eye) => {
-      const k = 1 - smoothstep(SNOW.line - 14, SNOW.line - 4, eye.z)
+      const k = (1 - smoothstep(SNOW.line - 14, SNOW.line - 4, eye.z)) * smoothstep(-3, 2, eye.y)
       cloud.visible = k > 0
       // Le même pas de temps pour tous : la période de chaque flocon n'a pas besoin de se refermer
       m.uniforms.t.value = t; m.uniforms.k.value = k; m.uniforms.size.value = innerHeight * 0.075
@@ -557,7 +560,7 @@ export class Snow {
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x0b1440, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.frustumCulled = false; this.near.add(m)
     let at = 0, last: { x: number; z: number; l: P3; r: P3 } | null = null, spray = 0
     this.ticks.push((_t, dt, b) => {
-      if (!b.grounded || b.rail || b.crashed > 0 || !glideAt(b.x, b.z)) { last = null; return }
+      if (!b.grounded || b.rail || b.crashed > 0 || b.y < -4 || !glideAt(b.x, b.z)) { last = null; return }
       if ((spray -= dt) <= 0 && Math.abs(b.slip) > 0.16 && Math.abs(b.speed) > 7) { spray = 0.05; this.puff(b.x - Math.sin(b.yaw) * 0.6, b.y + 0.1, b.z - Math.cos(b.yaw) * 0.6, 2, 2.6) }
       const dx = last ? b.x - last.x : 0, dz = last ? b.z - last.z : 0, d = Math.hypot(dx, dz)
       if (last && d < 0.45) return

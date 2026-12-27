@@ -9,7 +9,7 @@ const EVERY = 100, ALIVE = 20_000, ROOMS = 10
 const AWAY = 45_000
 
 export const FLAG = { grounded: 1, boat: 2, munching: 4, crashed: 8, loop: 16, pedalling: 32, sliding: 64, driving: 512 }
-/** Sur la route arc-en-ciel, le tour en cours tient sur trois bits. */
+/** Sur le circuit, le tour en cours tient sur trois bits. */
 export const LAP_BIT = 10
 /** Un rider attend un adversaire à ce jeu (dossier de public/games). */
 export const WAITING: Record<string, number> = { 'connect-4': 128, 'sus-ball': 256 }
@@ -114,7 +114,7 @@ export class Online {
     this.last = JSON.stringify(s)
     this.push()
   }
-  /** Les autres pilotes sur la route arc-en-ciel. */
+  /** Les autres pilotes sur le circuit. */
   drivers() {
     return [...this.riders.values()].map((r) => ({ id: r.id, s: r.track[r.track.length - 1].s })).filter((r) => r.s[8] & FLAG.driving).map(({ id, s }) => ({ id, lap: s[8] >> LAP_BIT, x: s[0], z: s[2] }))
   }

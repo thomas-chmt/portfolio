@@ -15,11 +15,11 @@ const RATE = 20
 const SILENT = 65_000
 const COLORS = 8
 /** Limites de chaque valeur : x, y, z, cap, tangage, roulis, vitesse, guidon, drapeaux, points. Voir src/online.ts. */
-const RANGE: [number, number][] = [[-300, 300], [-25, 120], [-500, 640], [-1e4, 1e4], [-1e4, 1e4], [-4, 4], [-60, 60], [-1, 1], [0, 8191], [0, 99_999_999]]
-/** La course de la route arc-en-ciel, lue dans les drapeaux : 512 quand on y roule, puis le tour en cours sur 3 bits (4 : arrivé). */
-const FLAGS = 8, DRIVING = 512, FINISHED = 4
+const RANGE: [number, number][] = [[-340, 340], [-25, 120], [-500, 640], [-1e4, 1e4], [-1e4, 1e4], [-4, 4], [-60, 60], [-1, 1], [0, 8191], [0, 99_999_999]]
+/** La course du circuit, lue dans les drapeaux : 512 quand on y roule, puis le tour en cours sur 3 bits (3 : arrivé). */
+const FLAGS = 8, DRIVING = 512, FINISHED = 3
 /** Délai avant le départ, pause entre deux courses, durée au plus. */
-const NOTICE = 8000, BREAK = 12_000, LONGEST = 240_000
+const NOTICE = 8000, BREAK = 12_000, LONGEST = 300_000, SETTLE = 12_000
 /** Les points sont annoncés par le jeu, sans preuve : à afficher seulement. */
 const POINTS = 9
 
@@ -101,11 +101,13 @@ export class MapRoom extends DurableObject<Env> {
     this.referee()
   }
 
-  /** Dès que deux pilotes sont sur la route arc-en-ciel, une course part ; puis une autre quand tout le monde est arrivé. */
+  /** Dès que deux pilotes sont sur le circuit, une course part ; puis une autre quand tout le monde est arrivé. */
   private referee() {
     const now = Date.now(), driving = [...this.riders.values()].filter((r) => r.state && r.state[FLAGS] & DRIVING)
     if (this.race) {
-      const { ids, from } = this.race, still = driving.filter((r) => ids.includes(r.id) && (now < from + 1000 || (r.state![FLAGS] >> 10) < FINISHED))
+      const { ids, from } = this.race, lap = (r: Rider) => r.state![FLAGS] >> 10
+      // Toujours au tour 0 bien après le départ : ce pilote est ressorti puis revenu, il ne court plus
+      const still = driving.filter((r) => ids.includes(r.id) && (now < from + SETTLE || (lap(r) > 0 && lap(r) < FINISHED)))
       if (still.length && now < from + LONGEST) return
       this.race = null; this.again = now + BREAK
     }
@@ -134,6 +136,8 @@ export class MapRoom extends DurableObject<Env> {
     const rider = this.riders.get(ws)
     if (!rider) return
     this.riders.delete(ws); this.meters.delete(ws); this.changed.delete(ws)
+    // Son numéro peut resservir : le suivant n'est pas dans la course
+    if (this.race) this.race.ids = this.race.ids.filter((id) => id !== rider.id)
     // Une connexion pas encore refermée est toujours là au réveil : sans ça, le rider reviendrait en fantôme
     try { ws.serializeAttachment(null) } catch { /* déjà fermée */ }
     this.send(['bye', rider.id])

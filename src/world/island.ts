@@ -1,3 +1,4 @@
+import { palmLeaf, palmTree } from './palm'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { BikePhysics } from '../bike/physics'
@@ -84,17 +85,7 @@ export class Island {
 
   private jungle() {
     const palms = posts.filter((p) => p.kind === 'palm'), o = new THREE.Object3D(), rnd = seeded(91)
-    const curve = new THREE.CatmullRomCurve3([[0, -0.4, 0], [0.12, 1.8, 0], [0.42, 3.7, 0], [0.95, 5.5, 0]].map((p) => new THREE.Vector3(...(p as P3))))
-    const trunk = new THREE.TubeGeometry(curve, 8, 0.17, 6)
-    const leaf = (a: number, len: number, up: number) => {
-      const v: number[] = [], n = 5, at = (k: number, s: number): P3 => {
-        const r = k * len, y = up * k - 2.5 * k * k, w = Math.sin(Math.PI * Math.min(1, k * 0.86 + 0.12)) * 0.5
-        return [0.95 + Math.cos(a) * r - Math.sin(a) * w * s, 5.5 + y - Math.abs(s) * 0.22, Math.sin(a) * r + Math.cos(a) * w * s]
-      }
-      for (let i = 0; i < n; i++) for (const s of [-1, 1]) { const A = at(i / n, 0), B = at((i + 1) / n, 0), C = at(i / n, s), D = at((i + 1) / n, s); v.push(...A, ...B, ...C, ...B, ...D, ...C) }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g
-    }
-    const crown = mergeGeometries([...Array.from({ length: 8 }, (_, i) => leaf((i / 8) * Math.PI * 2, 2.9, 1.1)), ...Array.from({ length: 4 }, (_, i) => leaf((i / 4) * Math.PI * 2 + 0.4, 2, 2))])!
+    const { trunk, crown } = palmTree()
     const inst = (g: THREE.BufferGeometry, m: THREE.Material, list: { x: number; y: number; z: number; s: number }[], tint?: number[], shadow = true) => {
       const mesh = new THREE.InstancedMesh(g, m, list.length)
       list.forEach((p, i) => { o.position.set(p.x, p.y, p.z); o.rotation.set(0, (p.x * 7.3 + p.z * 3.1) % 6.28, 0); o.scale.setScalar(p.s); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); if (tint) mesh.setColorAt(i, new THREE.Color(tint[i % tint.length])) })
@@ -104,7 +95,7 @@ export class Island {
     inst(trunk, this.std(0x3a2a4a, 0.3), at)
     inst(crown, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x0f4a44, emissiveIntensity: 0.7, roughness: 0.8, side: THREE.DoubleSide, flatShading: true }), at, [0x16a07a, 0x0f8a8f, 0x2fae5a, 0x7a3aa0])
     // Fougères : la même feuille, au ras du sol
-    const fern = mergeGeometries(Array.from({ length: 6 }, (_, i) => leaf((i / 6) * Math.PI * 2, 1.5, 2.1).translate(-0.95, -5.5, 0)))!, ferns: { x: number; y: number; z: number; s: number }[] = []
+    const fern = mergeGeometries(Array.from({ length: 6 }, (_, i) => palmLeaf((i / 6) * Math.PI * 2, 1.5, 2.1).translate(-0.95, -5.5, 0)))!, ferns: { x: number; y: number; z: number; s: number }[] = []
     for (let n = 0; n < 3000 && ferns.length < 420; n++) {
       const x = ISLAND.x + (rnd() - 0.5) * 112, z = ISLAND.z + (rnd() - 0.5) * 112, y = terrainHeight(x, z)
       if (y < 0.9 || y > 11 || pathAt(x, z).dist < 3 || (Math.abs(x - SLEEPER.x) < 3.4 && z > SLEEPER.z0 - 9 && z < SLEEPER.z2 + 12) || Math.hypot(x - HATCH.x, z - HATCH.z) < 3) continue

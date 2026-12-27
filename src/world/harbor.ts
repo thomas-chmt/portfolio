@@ -55,6 +55,28 @@ const sparkPaint = () => toolPaint('spark', '#7a3a17', '#e0b08c', (c) => {
   c.closePath(); c.fill()
 })
 
+/** La mer : des reflets de néon étirés. L'écume éclaire le bord du quai, à `quay` en z. */
+export function seaMaterial(quay: number) {
+  return new THREE.ShaderMaterial({
+    uniforms: { t: { value: 0 }, haze: { value: new THREE.Color(HAZE) } },
+    vertexShader: 'varying vec3 w; void main(){ w = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }',
+    fragmentShader: `uniform float t; uniform vec3 haze; varying vec3 w;
+      void main(){
+        vec2 p = w.xz; float d = distance(w, cameraPosition), far = 1. - smoothstep(120., 420., d);
+        float a = sin(p.y * .62 + sin(p.x * .13 + t * .4) * 2.2 + t * .9) * sin(p.x * .11 + sin(p.y * .19 - t * .3) * 1.7);
+        float b = sin(p.y * 1.5 - t * 1.6 + sin(p.x * .4) * 1.4) * sin(p.x * .29 - t * .3);
+        float crest = smoothstep(.3, .95, a) + smoothstep(.45, 1., b) * .6;
+        float hue = sin(p.x * .045 + sin(p.y * .02) * 2.) * .5 + .5;
+        vec3 neon = mix(vec3(.06, .75, .95), vec3(.95, .12, .5), smoothstep(.35, .65, hue));
+        vec3 c = vec3(.008, .016, .05) + neon * (crest * .6 * far + .05);
+        float shore = 1. - smoothstep(0., 1.4, p.y - ${quay.toFixed(1)} - .8 - sin(p.x * .5 + t) * .3);
+        c += vec3(.1, .8, 1.) * shore * .5;
+        gl_FragColor = vec4(mix(c, haze, smoothstep(120., 760., d)), 1.);
+        #include <colorspace_fragment>
+      }`,
+  })
+}
+
 /** Le port : la mer, les grues, la grande roue, l'habillage du cargo, et ce qui vit dans la baie. */
 export function harbor(onRoar: () => void, onBlast: (x: number, z: number) => void) {
   const group = new THREE.Group(), fixed = new THREE.Group(), lines: Line[] = []
@@ -68,24 +90,7 @@ export function harbor(onRoar: () => void, onBlast: (x: number, z: number) => vo
   const steel = std(0x232846), dark = std(0x141830)
 
   // --- La mer : des reflets étirés, calculés au pixel
-  const sea = new THREE.ShaderMaterial({
-    uniforms: { t: { value: 0 }, haze: { value: new THREE.Color(HAZE) } },
-    vertexShader: 'varying vec3 w; void main(){ w = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }',
-    fragmentShader: `uniform float t; uniform vec3 haze; varying vec3 w;
-      void main(){
-        vec2 p = w.xz; float d = distance(w, cameraPosition), far = 1. - smoothstep(120., 420., d);
-        float a = sin(p.y * .62 + sin(p.x * .13 + t * .4) * 2.2 + t * .9) * sin(p.x * .11 + sin(p.y * .19 - t * .3) * 1.7);
-        float b = sin(p.y * 1.5 - t * 1.6 + sin(p.x * .4) * 1.4) * sin(p.x * .29 - t * .3);
-        float crest = smoothstep(.3, .95, a) + smoothstep(.45, 1., b) * .6;
-        float hue = sin(p.x * .045 + sin(p.y * .02) * 2.) * .5 + .5;
-        vec3 neon = mix(vec3(.06, .75, .95), vec3(.95, .12, .5), smoothstep(.35, .65, hue));
-        vec3 c = vec3(.008, .016, .05) + neon * (crest * .6 * far + .05);
-        float shore = 1. - smoothstep(0., 1.4, p.y - ${QUAY.toFixed(1)} - .8 - sin(p.x * .5 + t) * .3);
-        c += vec3(.1, .8, 1.) * shore * .5;
-        gl_FragColor = vec4(mix(c, haze, smoothstep(120., 760., d)), 1.);
-        #include <colorspace_fragment>
-      }`,
-  })
+  const sea = seaMaterial(QUAY)
   const water = new THREE.Mesh(new THREE.PlaneGeometry(1900, 1200).rotateX(-Math.PI / 2), sea)
   water.position.set(0, WATER, QUAY + 0.6 + 600)
   group.add(water)

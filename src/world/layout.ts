@@ -1,6 +1,6 @@
 import { roadAt } from './pass'
 import { DEN, FLOOR, HATCH, ISLAND, pathAt, SLEEPER } from './island-ground'
-import { shadesRoad } from './rainbow-ground'
+import { shadesRoad } from './circuit-ground'
 import { type Dir, type Solid } from './solids'
 import { BORE, RUN } from './landing'
 import { seeded } from './math'
@@ -484,8 +484,11 @@ for (let i = posts.length - 1; i >= 0; i--) {
   if (kind === 'tree' && x > -110 && x < -86 && z > 20 && z < 262 && (z < BORE.z0 + 2 || z > BORE.z1 - 2)) posts.splice(i, 1)
 }
 
-// Ni à travers le ruban arc-en-ciel
+// Ni sur le circuit
 for (let i = posts.length - 1; i >= 0; i--) if (posts[i].kind === 'tree' && shadesRoad(posts[i].x, posts[i].z, posts[i].y + 6.2 * posts[i].scale, 1.8 * posts[i].scale)) posts.splice(i, 1)
+
+// Ni devant l'entrée du circuit
+for (let i = posts.length - 1; i >= 0; i--) if (posts[i].kind === 'tree' && Math.abs(posts[i].x - 78) < 9 && posts[i].z > -82 && posts[i].z < -58) posts.splice(i, 1)
 
 for (let i = posts.length - 1; i >= 0; i--) if (posts[i].kind === 'tree' && subwayClear(posts[i].x, posts[i].z)) posts.splice(i, 1)
 
@@ -541,5 +544,5 @@ export const spawns: Spawn[] = [
   { name: 'The roof gap', x: 30, z: -58, yaw: 0 },
   { name: 'The snow', x: 30, z: -200, yaw: Math.PI },
   { name: 'The subway', x: -65, z: 14, yaw: Math.PI },
-  { name: 'Rainbow road', x: 78, z: -57, yaw: Math.PI },
+  { name: 'Monaco', x: 78, z: -57, yaw: Math.PI },
 ]

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { glow, glowMat, NEON } from '../world/neon'
 
-/** Sur la route arc-en-ciel, le vélo devient une monoplace. */
+/** Sur le circuit, le vélo devient une monoplace. */
 export class RaceCar {
   readonly group = new THREE.Group()
   private wheels: THREE.Object3D[] = []

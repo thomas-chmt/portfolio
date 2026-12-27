@@ -63,7 +63,7 @@ export class BikeModel {
   readonly muncher = new Muncher()
   readonly boat = new Catamaran()
   readonly racer = new RaceCar()
-  /** Vrai sur la route arc-en-ciel : une monoplace. */
+  /** Vrai sur le circuit : une monoplace. */
   racing = false
   /** Vrai dans le tunnel : le vélo est une boule jaune. */
   munching = false

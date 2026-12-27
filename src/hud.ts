@@ -44,8 +44,8 @@ export function setRace(time: number, passed: number, total: number) {
 }
 /** Une ligne libre à la place du chrono. */
 export function setStatus(text: string) { raceEl.hidden = false; raceEl.textContent = text }
-/** La route arc-en-ciel n'est pas un jeu à l'écran : l'invitation y emmène. */
-export const RAINBOW = 'rainbow'
+/** Le circuit n'est pas un jeu à l'écran : l'invitation y emmène. */
+export const MONACO = 'monaco'
 let join: () => void = () => {}
 export const onJoin = (f: () => void) => { join = f }
 const inviteEl = $('invite')
@@ -54,12 +54,12 @@ let invited: string | null = null
 export function setInvite(game: string | null) {
   if (game === invited) return
   invited = game
-  const name = game === RAINBOW ? 'Rainbow Road' : projects.find((p) => p.play?.page === game)?.name
+  const name = game === MONACO ? 'Monaco' : projects.find((p) => p.play?.page === game)?.name
   inviteEl.hidden = !name
   if (name) $('invite-game').textContent = name
 }
 export function acceptInvite() {
-  if (invited === RAINBOW) return join()
+  if (invited === MONACO) return join()
   const p = projects.find((p) => p.play?.page === invited)
   if (p) openGame(p, true)
 }

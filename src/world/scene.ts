@@ -20,14 +20,14 @@ import { fakeTunnel } from './fake'
 import { outskirts } from './outskirts'
 import { snowPaint, stitchNormals } from './snow'
 import { SNOW } from './snow-ground'
-import { inTunnel, MOUTHS, roadUnder, TUBE } from './rainbow-ground'
+import { circuitDist, inTunnel, MOUTHS, roadUnder, TUBE } from './circuit-ground'
 import { canvasTexture } from './texture'
 import { isRound, profilePoints, solidHeight, type Solid } from './solids'
 import { heights, inPit, terrainGrid, terrainHeight, TERRAIN, trail, trailAt, trailDist } from './terrain'
 
 
-/** Vrai dans un des tunnels de la route arc-en-ciel : il n'y pleut pas. */
-const covered = (p: THREE.Vector3) => { const r = roadUnder(p.x, p.z); return !!r && inTunnel(r.s) && p.y < r.y + 9 }
+/** Vrai dans un des tunnels du circuit : il n'y pleut pas. */
+const covered = (p: THREE.Vector3) => { const r = roadUnder(p.x, p.z); return !!r && inTunnel(r.s) && p.y < r.y + 8 }
 
 function terrainMesh() {
   const { NX, NZ } = terrainGrid
@@ -68,10 +68,10 @@ function terrainMesh() {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vTrail; varying vec3 vGround; uniform vec4 mouths[4]; uniform vec2 mouthDepth[4];')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        // Les bouches des tunnels de la route arc-en-ciel sont percées ici
+        // Les bouches des tunnels du circuit sont percées ici
         for (int i = 0; i < 4; i++) {
           vec3 q = vGround - mouths[i].xyz; float far = q.x * sin(mouths[i].w) + q.z * cos(mouths[i].w), side = q.x * cos(mouths[i].w) - q.z * sin(mouths[i].w); q.y -= far * mouthDepth[i].y;
-          if (far > -1. && far < mouthDepth[i].x && abs(side) < ${(TUBE.half + 1).toFixed(1)} && q.y > -1. && q.y < ${(TUBE.height + 1).toFixed(1)}) discard;
+          if (far > -4. && far < mouthDepth[i].x && abs(side) < ${(TUBE.half + 1).toFixed(1)} && q.y > (far > -1. ? -1. : -.2) && q.y < ${(TUBE.height + 1).toFixed(1)}) discard;
         }
         float wob = sin(vGround.x * .9) * .09 + sin(vGround.z * 1.3 + vGround.x) * .07;
         float d = vTrail + wob;
@@ -108,7 +108,7 @@ function terrainMesh() {
     m.receiveShadow = true
     group.add(m)
   }
-  group.add(outskirts(ground))
+  group.add(...outskirts(ground))
   return { group, ground }
 }
 
@@ -331,8 +331,7 @@ function props() {
     const x = -112 + rnd() * 224, z = -185 + rnd() * 295
     if (!(z < -63 || (z > -15 && (Math.abs(x) > 96 || z > 96)))) continue
     if (z < -63 && trailAt(x, z).dist < 3.8) continue
-    const lane = z < -63 && roadUnder(x, z)
-    if (lane && !inTunnel(lane.s, -8)) continue
+    if (Math.abs(x) > 104 && circuitDist(x, z) < 12) continue
     if (z > 0 && x > RUN.x0 - 1.5 && x < RUN.x1 + 1.5) continue // la réception de la méga rampe reste propre
     const p = { x, z, y: terrainHeight(x, z), r: 0, kind: 'tree' as const, scale: 0.6 + rnd() }
     if (z < SNOW.line) p.scale = 0 // la neige recouvre tout

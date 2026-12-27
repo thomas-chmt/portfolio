@@ -1,3 +1,5 @@
+import { levelRoad } from './circuit-ground'
+import { LAKE_WAY } from './subway-ground'
 import { clamp, lerp, seeded, smoothstep } from './math'
 
 /**
@@ -66,6 +68,10 @@ function shape(x: number, z: number, base: number) {
   // Le refuge et le yéti sont à plat, le lac aussi
   for (const [p, r] of [[CABIN, 8], [YETI, 5]] as const) y = lerp(y, FOOT + (p === YETI ? 6.5 : 0), 1 - smoothstep(r, r + 9, Math.hypot(x - p.x, z - p.z)))
   y = lerp(LAKE.y, y, smoothstep(1, 1.5, Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz)))
+  { // Devant la bouche du métro, tout est à plat
+    const { x0, x1, z0, z1 } = LAKE_WAY, off = Math.hypot(Math.max(0, x0 - x, x - x1), Math.max(0, z0 - z, z - z1))
+    y = lerp(FOOT, y, smoothstep(0, 9, off))
+  }
   y = lerp(base, y, smoothstep(0, 16, v))
   if (d <= 0) return y
   // Les flancs : assez raides pour renvoyer n'importe quel élan, puis des arêtes déchiquetées
@@ -82,7 +88,7 @@ export const blendSnow = (x: number, z: number, y: number) => (z < SNOW.line ? s
 
 const NX = SNOW.x1 - SNOW.x0 + 1, NZ = SNOW.z1 - SNOW.z0 + 1
 export const snowGrid = { NX, NZ, heights: new Float32Array(NX * NZ) }
-for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) snowGrid.heights[j * NX + i] = shape(SNOW.x0 + i, SNOW.z0 + j, 0)
+for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) snowGrid.heights[j * NX + i] = levelRoad(SNOW.x0 + i, SNOW.z0 + j, shape(SNOW.x0 + i, SNOW.z0 + j, 0))
 
 /** Vrai au nord de la grille du terrain. */
 export const onSnowGrid = (z: number) => z < SNOW.z1
@@ -114,6 +120,7 @@ export const pines: Pine[] = []
     if (z > -390 && (Math.abs(x - slalomX(z)) < 14 || Math.abs(x - liftX(z)) < 8 || (Math.abs(x - jumpX(z)) < 9 && z < -214))) continue
     if (Math.hypot((x - LAKE.x) / (LAKE.rx + 5), (z - LAKE.z) / (LAKE.rz + 5)) < 1 || Math.hypot(x - CABIN.x, z - CABIN.z) < 12 || Math.hypot(x - YETI.x, z - YETI.z) < 15) continue
     if (Math.hypot(x - LIFT.a.x, z - LIFT.a.z) < 13) continue
+    if (x > LAKE_WAY.x0 - 3 && x < LAKE_WAY.x1 + 3 && z > LAKE_WAY.z0 - 2 && z < LAKE_WAY.z1 + 6) continue
     if (pines.some((p) => Math.hypot(p.x - x, p.z - z) < 3.6)) continue
     pines.push({ x, z, y: snowHeight(x, z), r: 0.3, kind: 'pine', scale })
   }
