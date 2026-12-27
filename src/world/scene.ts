@@ -244,7 +244,7 @@ function buildingMeshes() {
   /** Vitrine et store rayé au pied des façades, côté rue. */
   const shopFront = (b: Building, w: number, d: number) => {
     const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2
-    for (const s of [-1, 1]) {
+    for (const s of b.front ? [-1] : [-1, 1]) {
       block(w - 1, 2.5, 0.08, cx, b.y + 1.25, cz + s * (d / 2 + 0.03), shop[index % 3])
       const a = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.6, 1.7), awnings[index % 3])
       a.position.set(cx, b.y + 2.75, cz + s * (d / 2 + 0.7))

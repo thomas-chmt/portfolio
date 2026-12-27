@@ -110,6 +110,7 @@ function edges() {
   // Toits et angles d'immeubles
   const cycle = [NEON.pink, NEON.cyan, NEON.violet, NEON.orange]
   buildings.forEach((b, i) => {
+    if (b.part) return
     const y = b.y + b.h + (b.bare ? 0.03 : 0.36), e = b.bare ? 0.02 : 0.2, c = glow(cycle[i % 4], 2)
     const p: P3[] = [[b.x0 - e, y, b.z0 - e], [b.x1 + e, y, b.z0 - e], [b.x1 + e, y, b.z1 + e], [b.x0 - e, y, b.z1 + e]]
     p.forEach((q, k) => {
@@ -140,7 +141,7 @@ function pools() {
   pads.forEach((p) => add(p.x, p.z, groundHeight(p.x, p.z, p.y), p.r * 4.4, p.r * 4.4, NEON.cyan, 0.4))
   buildings.forEach((b, i) => {
     if (b.y > 1 || b.plain) return
-    for (const z of [b.z0 - 1.6, b.z1 + 1.6]) add((b.x0 + b.x1) / 2, z, 0.16, b.x1 - b.x0 + 2, 6, cycle[i % 4], 0.45)
+    for (const z of b.front ? [b.z0 - 1.6] : [b.z0 - 1.6, b.z1 + 1.6]) add((b.x0 + b.x1) / 2, z, 0.16, b.x1 - b.x0 + 2, 6, cycle[i % 4], 0.45)
   })
   const spot = canvasTexture(128, 128, (c) => {
     const g = c.createRadialGradient(64, 64, 0, 64, 64, 64)

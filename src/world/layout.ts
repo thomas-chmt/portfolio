@@ -54,7 +54,7 @@ add('ramp', [-60, -48], [-20, 14], 0, 6, C.slab, '-z')
 
 // Le gros gap : tremplin de la place -> toit -> réception en pente.
 add('kick', [27, 33], [-24.5, -20], 6, 7.1, C.yellow, '+z', { pow: 1.6 })
-add('box', [22, 38], [-12.5, 6], 0, 5, C.teal)
+add('box', [22, 38], [-12.5, 6], 0, 5, 0, '+x', { hidden: true }) // la pizzeria, dessinée avec les immeubles
 add('ramp', [22, 28], [6, 18], 0, 5, C.wood, '-z')
 
 // Podium avec marches, plan incliné et tremplin.
@@ -129,7 +129,7 @@ export const pads: Pad[] = [
   { x: -26, y: 0, z: 8, r: 2, power: 14 }, { x: VOLCANO.x, y: VOLCANO.top - VOLCANO.crater, z: VOLCANO.z, r: 1.9, power: 13 }, { x: -76, y: 0, z: 80, r: 2.2, power: 15 },
   { x: 8, y: 0, z: 62, r: 2.2, power: 15 }, { x: -55, y: 6, z: -30, r: 2, power: 13 }, { x: 64, y: 0, z: 8, r: 2, power: 14 },
 ]
-export interface Boost { x0: number; x1: number; z0: number; z1: number; y: number; dir: Dir; speed: number }
+export interface Boost { x0: number; x1: number; z0: number; z1: number; y: number; dir: Dir; speed: number; /** Bande rouge : elle ramène à `speed` au lieu d'y pousser. */ brake?: boolean; /** Ne pousse que si on roule à peu près dans le sens des flèches, mais alors plus fort et en redressant : on peut y faire demi-tour et partir presque de l'arrêt. */ aim?: boolean }
 export const boosts: Boost[] = [
   { x0: -56, x1: -52, z0: 6, z1: 13, y: 1, dir: '+z', speed: 17 },
   { x0: -58, x1: -52, z0: 66.4, z1: 69.6, y: 3, dir: '+x', speed: 14 },
@@ -140,7 +140,7 @@ export const boosts: Boost[] = [
 ]
 
 // --- Pâtés de maisons ------------------------------------------------------
-export interface Building { x0: number; x1: number; z0: number; z1: number; y: number; h: number; color: number; /** Toit roulable : pas de clim ni de citerne dessus. */ bare?: boolean; /** Volume d'architecture : ni boutique ni halo au sol. */ plain?: boolean }
+export interface Building { x0: number; x1: number; z0: number; z1: number; y: number; h: number; color: number; /** Toit roulable : pas de clim ni de citerne dessus. */ bare?: boolean; /** Volume d'architecture : ni boutique ni halo au sol. */ plain?: boolean; /** Boutique d'un seul côté : l'arrière est pris. */ front?: boolean; /** Étage d'un autre immeuble : pas de néon à son bord. */ part?: boolean }
 export const buildings: Building[] = []
 const FACADES = [0x3a4066, 0x54345e, 0x24506a, 0x5a2c4c, 0x36365a, 0x2a4a58, 0x4a3a6c]
 
@@ -165,10 +165,11 @@ block(68, 90, -14, 16, 15, 20)
 
 /** Le faux tunnel, peint sur le mur de soutènement. */
 export const FAKE = { x: -75, z: -20, half: 3.6 }
-/** L'immeuble derrière le garage : le chemin des toits passe par là. */
-export const ANNEX = { x0: 28.4, x1: 37.6, z0: 6, z1: 23, top: 10 }
+/** L'immeuble derrière la pizzeria : le chemin des toits passe par là. */
+export const ANNEX = { x0: 28, x1: 37.6, z0: 6, z1: 23, top: 10 }
+const ANNEX_WALL = 0x24506a
 // --- La ligne des toits ----------------------------------------------------
-// On saute de la place sur le garage, on monte sur l'immeuble bâti derrière lui, et de là par-dessus l'avenue jusqu'au premier toit.
+// On saute de la place sur la pizzeria, on monte sur l'immeuble bâti derrière lui, et de là par-dessus l'avenue jusqu'au premier toit.
 // Un second saut, au-dessus du pont, mène aux toits de l'est. Chacun a aussi son tremplin vers le sud.
 // On atterrit sur un grand toit au sud, plat, sans rien derrière : on finit par le grand saut.
 {
@@ -178,20 +179,26 @@ export const ANNEX = { x0: 28.4, x1: 37.6, z0: 6, z1: 23, top: 10 }
     if (ya === yb) add('box', [x0, x1], [z0, z1], ya - 0.4, ya, C.slab, '+x', { thick: 0.4 })
     else add('ramp', [x0, x1], [z0, z1], Math.min(ya, yb), Math.max(ya, yb), C.slab, yb > ya ? '+x' : '-x', { thick: 0.4 })
   }
-  // Le garage, la montée, et le tremplin au bord de l'immeuble : la bande donne toujours l'élan qu'il faut
+  // La pizzeria, la montée, et le tremplin au bord de l'immeuble : la bande donne toujours l'élan qu'il faut
   const { x0, x1, z0, z1, top } = ANNEX
-  add('ramp', [x0, x1], [z0 - 5, z0 + 5], 5, top - 1, C.wood, '+z', { plain: true })
-  add('ramp', [x0, x1], [z0 + 5, z0 + 10], top - 1, top, C.wood, '+z', { plain: true })
+  add('ramp', [x0, x1], [z0 - 5, z0 + 5], 5, top - 1, ANNEX_WALL, '+z')
+  add('ramp', [x0, x1], [z0 + 5, z0 + 10], top - 1, top, ANNEX_WALL, '+z')
   add('kick', [x0 + 0.6, x1 - 0.6], [z1 - 4.5, z1], top, top + 1.9, C.coral, '+z', { pow: 1.5 })
   boosts.push({ x0: x0 + 1.4, x1: x1 - 1.4, z0: z0 - 8, z1: z0 - 5, y: 5, dir: '+z', speed: 13 }, { x0: x0 + 1.4, x1: x1 - 1.4, z0: z0 + 10, z1: z1 - 0.2, y: top + 0.8, dir: '+z', speed: 21.5 })
   // Le saut au-dessus du pont
-  add('kick', [35.3, 38.5], [36.2, 41.4], r1, r1 + 1.3, C.coral, '+x', { pow: 1.5 })
-  boosts.push({ x0: 30.2, x1: 37, z0: 36.8, z1: 40.8, y: r1 + 0.6, dir: '+x', speed: 22 })
+  add('kick', [35.3, 38.5], [39.6, 44.8], r1, r1 + 1.3, C.coral, '+x', { pow: 1.5 })
+  boosts.push({ x0: 30.2, x1: 38, z0: 40.2, z1: 44.2, y: r1 + 0.6, dir: '+x', speed: 22, aim: true })
   // Passerelles au-dessus des ruelles
   deck(26.2, 29.8, 36, 44, r0, r1); deck(70.2, 73.8, 37, 42.5, r2, r3)
   buildings.slice(0, 6).forEach((b, i) => {
     const y = b.y + b.h, x: [number, number] = [b.x0 + 1.2, b.x1 - 1.2]
-    if (i < 4) {
+    // Le toit de l'horloge se prend face au sud mais se quitte vers l'est : au bout, une rampe qui freine
+    if (i === 1) {
+      const at = b.z1 - 6.2; x.splice(0, 2, b.x0, b.x1) // sur toute la largeur : on ne passe pas à côté
+      add('kick', x, [at, b.z1 - 0.4], y, y + 2.4, C.coral, '+z', { pow: 1.7 })
+      add('box', x, [b.z1 - 0.4, b.z1], y, y + 3.3, C.coral)
+      boosts.push({ x0: x[0], x1: x[1], z0: at - 1, z1: b.z1 - 0.4, y: y + 0.8, dir: '-z', speed: 4.5, brake: true })
+    } else if (i < 4) {
       add('kick', x, [b.z1 - 3.6, b.z1], y, y + 1.2, C.coral, '+z', { pow: 1.5 })
       boosts.push({ x0: (b.x0 + b.x1) / 2 - 2.2, x1: (b.x0 + b.x1) / 2 + 2.2, z0: b.z1 - 9, z1: b.z1 - 4, y, dir: '+z', speed: 18 })
     }
@@ -200,7 +207,6 @@ export const ANNEX = { x0: 28.4, x1: 37.6, z0: 6, z1: 23, top: 10 }
   const piece = (x: number, z: number, y: number, color: number, cells: [number, number][]) => {
     for (const [i, j] of cells) add('box', [x + i, x + i + 1], [z + j, z + j + 1], y, y + 0.85, color)
   }
-  piece(36, 45.5, r1, C.wood, [[0, 0], [0, 1], [0, 2], [1, 2]])
   piece(18.3, 36.3, r0, C.teal, [[0, 0], [1, 0], [0, 1], [1, 1]])
   piece(60.3, 45.5, r2, C.coral, [[0, 0], [0, 1], [1, 1], [0, 2]])
   piece(82, 36.6, r3, C.yellow, [[0, 0], [0, 1], [1, 1], [1, 2]])
@@ -211,9 +217,12 @@ building(50, 74, -57, -43, 6, 13)
 building(82, 108, -56, -34, 6, 17)
 building(-90, -66, -57, -42, 6, 11)
 
-// Derrière le garage : deux terrasses, sous la montée puis sous le tremplin
-building(ANNEX.x0, ANNEX.x1, ANNEX.z0, ANNEX.z0 + 10, 0, 5); building(ANNEX.x0, ANNEX.x1, ANNEX.z0 + 10, ANNEX.z1, 0, ANNEX.top)
-for (const b of buildings.slice(-2)) Object.assign(b, { bare: true, plain: true })
+// La pizzeria, puis l'immeuble derrière elle : trois étages en escalier, pleins jusque sous la montée et le tremplin
+buildings.push({ x0: 22, x1: 38, z0: -12.5, z1: 6, y: 0, h: 5, color: 0x5a2c4c, bare: true, front: true })
+building(ANNEX.x0, ANNEX.x1, ANNEX.z0, ANNEX.z0 + 5, 0, 5); building(ANNEX.x0, ANNEX.x1, ANNEX.z0 + 5, ANNEX.z0 + 10, 0, ANNEX.top - 1); building(ANNEX.x0, ANNEX.x1, ANNEX.z0 + 10, ANNEX.z1, 0, ANNEX.top)
+buildings.slice(-3).forEach((b, i) => Object.assign(b, { bare: true, plain: true, part: i < 2, color: ANNEX_WALL }))
+/** La pizzeria au bord de la place, pour son enseigne. */
+export const PIZZERIA = buildings[buildings.length - 4]
 
 // Le quartier de la méga rampe : gratte-ciel de départ, terrasses sous la piste, tours voisines.
 {

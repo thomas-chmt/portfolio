@@ -416,11 +416,14 @@ export class BikePhysics {
       }
     }
     const b = boosts.find((b) => Math.abs(b.y - this.y) < 1.5 && this.x > b.x0 && this.x < b.x1 && this.z > b.z0 && this.z < b.z1)
-    if (b && this.speed > 1) {
-      this.speed = Math.max(this.speed, Math.min(b.speed, this.speed + 0.35))
+    if (b?.brake) this.speed = Math.sign(this.speed) * Math.min(Math.abs(this.speed), Math.max(b.speed, Math.abs(this.speed) - 0.4))
+    const off = b?.aim ? wrapAngle((b.dir.endsWith('x') ? Math.PI / 2 : 0) + (b.dir[0] === '-' ? Math.PI : 0) - this.yaw) : 0
+    if (b && !b.brake && this.speed > 1 && Math.abs(off) < 0.8) {
+      this.yaw += off * 0.05
+      this.speed = Math.max(this.speed, Math.min(b.speed, this.speed + (b.aim ? 0.9 : 0.35)))
       if (!this.boosting) this.onEvent('boost')
     }
-    this.boosting = !!b
+    this.boosting = !!b && !b.brake
   }
 
   /** Dans le looping, le vélo suit le rail ; trop lent en haut, il décroche. */

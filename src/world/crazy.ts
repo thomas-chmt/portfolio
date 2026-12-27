@@ -60,14 +60,17 @@ export function crazyStuff() {
   })
 
   // Accélérateurs : chevrons lumineux qui défilent
-  const arrows = canvasTexture(128, 128, (c) => {
+  const chevrons = (color: string) => canvasTexture(128, 128, (c) => {
     c.fillStyle = '#0a0c1a'; c.fillRect(0, 0, 128, 128)
-    c.strokeStyle = '#f4e52e'; c.lineWidth = 22
+    c.strokeStyle = color; c.lineWidth = 22
     for (const y of [-64, 0, 64, 128]) { c.beginPath(); c.moveTo(8, y + 56); c.lineTo(64, y + 14); c.lineTo(120, y + 56); c.stroke() }
   })
-  arrows.wrapS = arrows.wrapT = THREE.RepeatWrapping
-  ticks.push((t) => { arrows.offset.y = -((t * 1.6) % 1) })
-  const strip = new THREE.MeshStandardMaterial({ map: arrows, emissive: 0xffffff, emissiveMap: arrows, emissiveIntensity: 1.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 })
+  const [strip, stop] = ([['#f4e52e', 1.6], ['#ff2e4a', 0.5]] as const).map(([color, pace]) => {
+    const arrows = chevrons(color)
+    arrows.wrapS = arrows.wrapT = THREE.RepeatWrapping
+    ticks.push((t) => { arrows.offset.y = -((t * pace) % 1) })
+    return new THREE.MeshStandardMaterial({ map: arrows, emissive: 0xffffff, emissiveMap: arrows, emissiveIntensity: 1.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 })
+  })
   for (const b of boosts) {
     // Posé sur le sol réel, pente comprise ; les flèches pointent dans la direction `dir`.
     const alongX = b.dir.endsWith('x'), w = alongX ? b.z1 - b.z0 : b.x1 - b.x0, l = alongX ? b.x1 - b.x0 : b.z1 - b.z0
@@ -78,7 +81,7 @@ export function crazyStuff() {
     g.setAttribute('position', new THREE.Float32BufferAttribute(corners.flatMap(([x, z]) => [x, h(x, z), z]), 3))
     g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, l / w, 0, l / w], 2))
     g.setIndex([0, 2, 1, 0, 3, 2]); g.computeVertexNormals()
-    add(g, strip).castShadow = false
+    add(g, b.brake ? stop : strip).castShadow = false
   }
 
   // Donut géant à traverser au-dessus du gap de la méga rampe

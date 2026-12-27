@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { buildings, COLORS, SPOTS } from './layout'
+import { buildings, COLORS, PIZZERIA, SPOTS } from './layout'
 import { NEON } from './neon'
 import { drawIcon, type Icon } from './icons'
 import { canvasTexture } from './texture'
@@ -59,7 +59,7 @@ export function easterEggs() {
 
   // Portal : le gâteau (les portails sont dans portals.ts)
   const cake = panel(13, 3, 70, (c, W, H) => {
-    c.clearRect(0, 0, W, H)
+    c.fillStyle = ink; c.fillRect(0, 0, W, H)
     drawIcon(c, 'cake', W / 2, H / 2, H * 0.42, cream, 0.1)
     drawIcon(c, 'heart', W * 0.28, H / 2, H * 0.2, coral); drawIcon(c, 'heart', W * 0.72, H / 2, H * 0.2, coral)
   }, { transparent: true })
@@ -72,10 +72,10 @@ export function easterEggs() {
     add(box(17, 6.4, 0.3), dark, s.x, 5.4, s.z + 0.2)
   }
 
-  // Enseignes : arcade, café, livreur de pizzas, vidéoclub
-  const signs: [Icon, string, string][] = [['joystick', ink, yellow], ['cup', '#5a0c30', cream], ['pizza', '#0c3a2a', '#6dffb0'], ['tape', '#2a1470', coral]]
+  // Enseignes : arcade, café, poissonnerie, vidéoclub, pizzeria
+  const signs: [Icon, string, string][] = [['joystick', ink, yellow], ['cup', '#5a0c30', cream], ['fish', '#0c3a2a', '#6dffb0'], ['tape', '#2a1470', coral], ['pizza', '#5a1220', yellow]]
   signs.forEach(([name, bg, fg], i) => {
-    const b = buildings[[0, 1, 2, 3][i]], x = (b.x0 + b.x1) / 2
+    const b = [...buildings.slice(0, 4), PIZZERIA][i], x = (b.x0 + b.x1) / 2
     add(box(8, 1.35, 0.25), dark, x, b.y + 4.05, b.z0 - 0.14)
     const s = panel(7.7, 1.1, 90, (c, W, H) => { c.fillStyle = bg; c.fillRect(0, 0, W, H); for (const k of [0.14, 0.32, 0.5, 0.68, 0.86]) drawIcon(c, name, W * k, H * 0.5, H * 0.36, fg) })
     s.position.set(x, b.y + 4.05, b.z0 - 0.28); s.rotation.y = Math.PI
