@@ -15,7 +15,7 @@ import { crazyStuff } from './crazy'
 import { easterEggs } from './easter'
 import { seeded } from './math'
 import { canvasTexture } from './texture'
-import { isRound, profilePoints, solidHeight, type Solid } from './solids'
+import { arcPoint, isRound, profilePoints, solidHeight, type Solid } from './solids'
 import { heights, inPit, terrainGrid, terrainHeight, TERRAIN, trail, trailAt, trailDist, PASS_X } from './terrain'
 
 
@@ -103,9 +103,25 @@ function pushRound(s: Solid, pos: number[], col: number[]) {
   for (let j = 0; j < nz; j++) { side(at(0, j), at(0, j + 1)); side(at(nx, j + 1), at(nx, j)) }
 }
 
+/** Virage relevé : des anneaux autour du centre, un liseré plat en haut et le mur derrière. */
+function pushBerm(s: Solid, pos: number[], col: number[]) {
+  const c = s.arc!, nr = 14, na = 56, low = new THREE.Color(s.color).multiplyScalar(0.45), high = new THREE.Color(s.color), wall = high.clone().multiplyScalar(0.7), k = new THREE.Color()
+  const at = (i: number, j: number) => { const [x, z] = arcPoint(c, c.r0 + (c.r1 - c.r0) * 1.1 * (i / nr), c.sweep * (0.0005 + 0.999 * (j / na))); return [x, Math.max(s.base + 0.04, solidHeight(s, x, z)), z] }
+  const push = (v: number[], w: THREE.Color) => { pos.push(...v); col.push(w.r, w.g, w.b) }
+  for (let j = 0; j < na; j++) {
+    for (let i = 0; i < nr; i++) {
+      const q = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)]
+      for (const n of [0, 1, 2, 0, 2, 3]) push(q[n], k.copy(low).lerp(high, (q[n][1] - s.base) / (s.top - s.base)))
+    }
+    const a = at(nr, j), b = at(nr, j + 1), a0 = [a[0], s.base, a[2]], b0 = [b[0], s.base, b[2]]
+    for (const v of [a, a0, b0, a, b0, b]) push(v, wall)
+  }
+}
+
 /** Construit le volume d'un module en extrudant son profil. */
 function pushSolid(s: Solid, pos: number[], col: number[]) {
   if (isRound(s)) return pushRound(s, pos, col)
+  if (s.kind === 'berm') return pushBerm(s, pos, col)
   const pts = profilePoints(s)
   const alongX = s.dir.endsWith('x'), flip = s.dir[0] === '-'
   const at = (t: number, y: number, side: 0 | 1): [number, number, number] => {

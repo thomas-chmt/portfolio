@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildings, cars, pads, posts, solids, type Building } from './layout'
 import { drawIcon, type Icon } from './icons'
 import { seeded } from './math'
-import { contour, isRound, profilePoints, solidHeight, type Solid } from './solids'
+import { arcPoint, contour, isRound, profilePoints, solidHeight, type Solid } from './solids'
 import { canvasTexture } from './texture'
 import { BAY } from './terrain'
 import { groundHeight } from './world'
@@ -84,6 +84,17 @@ function edges() {
         for (const z of [s.z0, s.z1]) trace([s.x0, z], [s.x1, z], c, 0.06)
         trace([back, s.z0], [back, s.z1], c, 0.06)
       }
+      continue
+    }
+    if (s.kind === 'berm') {
+      const c = s.arc!, n = 60
+      const q = (r: number, k: number): P3 => { const [x, z] = arcPoint(c, r, c.sweep * (0.001 + 0.998 * k)); return [x, Math.max(solidHeight(s, x, z), groundHeight(x, z)) + 0.03, z] }
+      for (const [t, color, power, w] of [[1, NEON.pink, 2.2, 0.1], [0.72, NEON.cyan, 1.2, 0.05], [0.42, NEON.violet, 1, 0.05]]) {
+        const r = c.r0 + (c.r1 - c.r0) * t
+        for (let k = 0; k < n; k++) lines.push({ a: q(r, k / n), b: q(r, (k + 1) / n), color: glow(color, power), w })
+      }
+      // Des chevrons dans le sens du virage
+      for (let k = 0.16; k < 0.9; k += 0.12) for (const side of [-1, 1]) lines.push({ a: q((c.r0 + c.r1) / 2 + 0.4, k + 0.022), b: q((c.r0 + c.r1) / 2 + 0.4 + side * 1.4, k - 0.022), color: glow(NEON.acid, 1.8), w: 0.1 })
       continue
     }
     if (s.kind === 'stairs') {

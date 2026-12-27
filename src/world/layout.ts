@@ -1,4 +1,4 @@
-import type { Dir, Solid } from './solids'
+import { arcAt, type Dir, type Solid } from './solids'
 import { seeded } from './math'
 import { HALL, PASS_X, SHAFTS, shaftHeight, terrainHeight, trailAt } from './terrain'
 
@@ -83,7 +83,7 @@ add('box', [-68, -46], [66, 70], 2.6, 3, C.slab, '+x', { thick: 0.4 })
 add('kick', [-46, -42], [66, 70], 3, 3.9, C.coral, '+x', { pow: 1.6, thick: 0.4 })
 add('ramp', [-36, -20], [64, 72], 0, 3, C.wood, '-x')
 // Ledges
-add('box', [-62, -46], [78, 79], 0, 0.45, C.stair)
+add('box', [-73, -61], [78, 79], 0, 0.45, C.stair)
 add('box', [-34, -20], [77, 78], 0, 0.45, C.stair)
 
 // --- Méga rampe : on part du toit d'un gratte-ciel, on descend sur des immeubles en terrasses ---
@@ -97,6 +97,9 @@ const megaHeight = (z: number) => 5 + 40 * ((-8 - z) / 50) ** 1.5
   add('ramp', x, [MEGA.gap1, 66], 4.5, MEGA.lip, C.concrete, '-z', { thick: 0.8 })
   add('ramp', x, [66, 86], 1.3, 4.5, C.concrete, '-z', { thick: 0.8 })
 }
+/** Virage relevé au bout de la réception : il renvoie vers le skatepark, dans la bouche du bowl d'en face. */
+export const BERM = { x: -83, z: 88, r0: 11, r1: 19, sweep: Math.PI * 0.78 }
+add('berm', [-103, -68.8], [88, 108], 0, 3.4, C.coral, '+x', { arc: BERM, pow: 1.9 })
 
 // --- Le pont : de la place aux collines du sud, au-dessus de la rue --------
 export const BRIDGE = { x0: 44.5, x1: 50.5, y: 12, up: 30, down: 62, end: 108, pylons: [6, 58], mast: 30 }
@@ -344,7 +347,7 @@ export const SNAKE = {
 // Piles sous la réception et le pont
 export const pillars: { x: number; z: number; top: number }[] = []
 for (const z of [28, 38, 48, 58]) for (const x of [MEGA.x - 3.6, MEGA.x + 3.6]) pillars.push({ x, z, top: 10 - ((z - 25) / 41) * 5.5 - 0.8 })
-for (const x of [-57, -47.5]) for (const z of [66.5, 69.5]) pillars.push({ x, z, top: 2.6 })
+for (const x of [-61, -52]) for (const z of [66.5, 69.5]) pillars.push({ x, z, top: 2.6 })
 for (const p of pillars) add('box', [p.x - 0.35, p.x + 0.35], [p.z - 0.35, p.z + 0.35], 0, p.top, 0, '+x', { hidden: true })
 for (const z of BRIDGE.pylons) for (const x of [BRIDGE.x0 - 0.9, BRIDGE.x1 + 0.9]) add('box', [x - 0.5, x + 0.5], [z - 0.6, z + 0.6], 0, BRIDGE.mast, 0, '+x', { hidden: true })
 
@@ -434,6 +437,12 @@ obstacle(STACK.cafe.x, STACK.cafe.z, 1.1, 0.4, 1.2)
 obstacle(STACK.electric.x, STACK.electric.z, 0.3, 0.55, 1.7)
 // Pas d'arbres sur les pentes où le catamaran remonte
 for (let i = posts.length - 1; i >= 0; i--) if (posts[i].kind === 'tree' && Math.abs(posts[i].x) > 84 && posts[i].z > 252) posts.splice(i, 1)
+
+// Ni sur le virage relevé, ni dans sa sortie
+for (let i = posts.length - 1; i >= 0; i--) {
+  const { x, z, kind } = posts[i], { r, a } = arcAt(BERM, x, z)
+  if (kind === 'tree' && ((a > -0.2 && a < BERM.sweep + 0.2 && r > 8 && r < 24) || (x > -76 && x < -40 && z > 84 && z < 104))) posts.splice(i, 1)
+}
 
 // Lampadaires de la salle d'arcade
 for (const [x, z] of [[112, 48], [154, 60], [194, 60], [194, 2], [114, 90], [114, 4]]) posts.push({ ...toHall(x, z), y: HALL.floor, r: 0.12, kind: 'lamp', scale: 1 })
