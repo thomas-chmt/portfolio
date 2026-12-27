@@ -54,7 +54,7 @@ export const projects: Project[] = [
     },
   },
   {
-    name: 'Road Safety', tag: 'France, 2024', text: 'Every road accident recorded in France in 2024, by place, month and light. From open government data.', accent: '#ffb84d', play: { page: 'road-safety', label: 'Explore the map' }, links: [repo('Data-integration-tp-Secu-routiere-2024')],
+    name: 'Road Safety', tag: 'France, 2024', text: 'Every road accident recorded in France in 2024, by place, month and light. From open government data.', accent: '#ffb84d', play: { page: 'road-safety', label: 'Explore the map' }, links: [{ url: 'https://data-integration-tp-secu-routiere-2024-2rauavedeceuj4n4kajfnj.streamlit.app/', label: 'Open the real dashboard' }, repo('Data-integration-tp-Secu-routiere-2024')],
     draw(c) {
       // Une route qui part vers l'horizon
       c.strokeStyle = '#ffb84d'; c.lineWidth = 0.1; c.lineCap = 'round'
