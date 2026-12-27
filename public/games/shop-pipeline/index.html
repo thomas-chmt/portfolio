@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live shop pipeline</title>
+<link rel="stylesheet" href="../games.css"><link rel="stylesheet" href="../data.css">
+<style>
+  #flow { margin: 12px 0; }
+  .keys { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--dim); font-size: 13px; } .keys b { display: inline-block; width: 22px; text-align: center; color: #080a14; margin-right: 5px; }
+  #log { font-size: 14px; list-style: none; padding: 0; min-height: 150px; } #log li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+  #log code { font: 13px/1.5 ui-monospace, Consolas, monospace; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ok { color: #6dffb0; } .bad { color: #ff7d8e; } .twice { color: var(--sun); }
+  .low { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 24px; } @media (max-width: 720px) { .low { grid-template-columns: 1fr; gap: 0; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Clicks from an online shop, cleaned while they arrive</h1>
+  <canvas id="flow" role="img" aria-label="Messages travel from the shop to Kafka, then to the Bronze table, then to the Silver table"></canvas>
+  <div class="row"><button id="one">Send an event</button><button id="two">Send it twice</button><button id="bad">Send a broken one</button><button id="crash">Crash Silver</button><button id="pause" aria-pressed="false">Pause</button></div>
+  <dl><div><dt>Lines in Bronze</dt><dd id="nb">0</dd></div><div><dt>Events in Silver</dt><dd id="ns">0</dd></div><div><dt>Broken, removed</dt><dd id="nx">0</dd></div><div><dt>Copies, ignored</dt><dd id="nd">0</dd></div><div><dt>Duplicates in Silver</dt><dd id="dup" class="ok">0</dd></div></dl>
+  <div class="low">
+    <div><h2>What Silver just decided</h2><ul id="log"></ul></div>
+    <div><h2>What you see</h2><div class="keys"><span><b style="background:#8ea2ff">V</b>View</span><span><b style="background:#19e0ff">C</b>Add to cart</span><span><b style="background:#6dffb0">P</b>Purchase</span><span><b style="background:#ff7d8e">!</b>Broken</span></div>
+    <p class="note" id="tip" role="status">Bronze keeps every message as it came. Silver reads Bronze, drops the broken ones and stores each event only once.</p></div>
+  </div>
+  <p class="note">A small replay in your browser of a team project with Kafka, Spark and Delta Lake, built on a lab from our big data course. The real one handles about 20 events a second with 3% copies and 1% broken messages. There are more here, so you can see them. Next step for the team: the Gold table, with revenue per minute.</p>
+</main>
+<script type="module">
+const $ = (id) => document.getElementById(id), rnd = (a) => a[Math.floor(Math.random() * a.length)]
+// Same catalogue as the project's simulator
+const SHOP = { electronics: [['sku-101', 349], ['sku-102', 1299], ['sku-103', 89]], fashion: [['sku-201', 59], ['sku-202', 120]], home: [['sku-301', 210], ['sku-302', 45]], sports: [['sku-401', 80], ['sku-402', 150]], books: [['sku-501', 15], ['sku-502', 24]] }
+const INK = { view: '#8ea2ff', add_to_cart: '#19e0ff', purchase: '#6dffb0', broken: '#ff7d8e' }, LETTER = { view: 'V', add_to_cart: 'C', purchase: 'P', broken: '!' }
+const hex = () => Math.random().toString(16).slice(2, 8).padEnd(6, '0')
+function event() {
+  const type = rnd(['view', 'view', 'view', 'view', 'add_to_cart', 'add_to_cart', 'purchase']), cat = rnd(Object.keys(SHOP)), [sku, price] = rnd(SHOP[cat]), user = 'u' + (1 + Math.floor(Math.random() * 500))
+  return { key: user, type, raw: JSON.stringify({ event_id: hex(), event_time: new Date().toISOString(), user_id: user, event_type: type, product_id: sku, ...(type === 'purchase' ? { amount: price } : {}) }) }
+}
+const broken = () => ({ key: 'u' + Math.floor(Math.random() * 500), type: 'broken', raw: '{"event_id": "broken", "event_time": ' })
+
+// The three stores. `at`: when the box has finished its trip and can be drawn at rest.
+const kafka = [], bronze = [], silver = [], stored = new Set(), moving = []
+let clock = 0, readK = 0, readB = 0, before = 0, nextShop = 0.4, nextB = 2, nextS = 3.4, down = 0, nx = 0, nd = 0, paused = false, last = event(), W = 0, tall = false
+const TRIP = 0.9, SLOTS = 24
+const part = (key) => [...key].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % 3
+
+function send(m) { const p = part(m.key), lane = kafka.filter((q) => q.p === p).length, box = { ...m, p, n: lane, at: clock + TRIP }; kafka.push(box); fly(m.type, spot(0, 0), () => spot(1, 0, box), clock) }
+function fly(type, from, to, start, fate) { moving.push({ type, from, to, start, fate }) }
+function toBronze() {
+  kafka.slice(readK).forEach((m, i) => { if (m.at > clock) return; const start = clock + i * 0.08, b = { type: m.type, raw: m.raw, n: bronze.length, at: start + TRIP }; fly(m.type, spot(1, 0, m), () => spot(2, b.n), start); bronze.push(b); readK++ })
+}
+// The rule of silver.py: readable, with the four required fields, and an event_id not stored yet
+function toSilver() {
+  before = readB
+  const batch = bronze.slice(readB).filter((b) => b.at <= clock)
+  batch.forEach((b, i) => {
+    readB++
+    let e = null; try { e = JSON.parse(b.raw) } catch {}
+    const good = e?.event_id && e.event_time && e.user_id && e.event_type, twice = good && stored.has(e.event_id), start = clock + i * 0.1
+    if (good && !twice) { stored.add(e.event_id); const n = silver.length; silver.push({ type: b.type, id: e.event_id, at: start + TRIP }); fly(b.type, spot(2, b.n), () => spot(3, n), start) }
+    else { good ? nd++ : nx++; fly(b.type, spot(2, b.n), () => door(), start, good ? 'copy' : 'broken') }
+    say(b.raw, !good ? ['bad', 'broken, removed'] : twice ? ['twice', 'already stored'] : ['ok', 'stored'])
+  })
+}
+function say(raw, [cls, text]) {
+  const li = document.createElement('li'), code = document.createElement('code'), b = document.createElement('b')
+  code.textContent = raw; b.textContent = text; b.className = cls; li.append(code, b); $('log').prepend(li)
+  while ($('log').children.length > 5) $('log').lastChild.remove()
+}
+
+// Drawing: four stations in a row, or one under the other on a phone
+const cv = $('flow'), g = cv.getContext('2d'), BW = 26, BH = 17
+const NAMES = [['SHOP', 'simulator'], ['KAFKA', '3 partitions'], ['BRONZE', 'everything, as it came'], ['SILVER', 'clean, once each']]
+function station(i) {
+  if (tall) return { x: 0, y: [0, 76, 206, 336][i], w: W, h: [58, 112, 112, 112][i] }
+  const gap = 34, a = 120, w = (W - a - gap * 3) / 3
+  return i ? { x: a + gap + (i - 1) * (w + gap), y: 0, w, h: 214 } : { x: 0, y: 0, w: a, h: 214 }
+}
+function spot(i, n, m) {
+  const s = station(i)
+  if (!i) return { x: s.x + (tall ? 150 : s.w / 2), y: s.y + s.h / 2 + (tall ? 0 : 16) }
+  const top = s.y + 52, step = BW + 6
+  if (i === 1) { const room = Math.floor((s.w - 40) / step), lane = kafka.filter((q) => q.p === m.p).length, k = m.n - Math.max(0, lane - room); return { x: s.x + 38 + BW / 2 + k * step, y: top + m.p * (tall ? 21 : 52) + (tall ? 0 : 14), off: k < 0 } }
+  const cols = Math.max(1, Math.floor((s.w - 16) / step)), rows = tall ? 3 : 6, total = (i === 2 ? bronze : silver).length, first = Math.max(0, Math.ceil((total - cols * rows) / cols)) * cols, k = n - first
+  return { x: s.x + 12 + BW / 2 + (k % cols) * step, y: top + 4 + Math.floor(k / cols) * (BH + (tall ? 3 : 8)), off: k < 0 }
+}
+const door = () => { const s = station(3); return tall ? { x: s.x + s.w / 2, y: s.y - 9 } : { x: s.x - 17, y: s.y + s.h / 2 } }
+function box(type, x, y, a = 1) {
+  g.globalAlpha = a; g.fillStyle = INK[type]; g.fillRect(x - BW / 2, y - BH / 2, BW, BH)
+  g.fillStyle = 'rgba(8,10,20,.22)'; for (const k of [-9, 9]) g.fillRect(x + k - 1, y - BH / 2, 2, BH)
+  g.fillStyle = '#080a14'; g.font = "600 13px 'Chakra Petch', sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(LETTER[type], x, y + 1); g.globalAlpha = 1
+}
+function size() {
+  W = cv.clientWidth; tall = W < 640
+  const H = tall ? 450 : 216, dpr = Math.min(2, devicePixelRatio || 1); cv.style.height = H + 'px'; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0)
+}
+function draw() {
+  g.clearRect(0, 0, W, 460)
+  NAMES.forEach(([name, sub], i) => {
+    const s = station(i), off = i === 3 && down > 0
+    g.fillStyle = '#0f1526'; g.fillRect(s.x, s.y, s.w, s.h); g.strokeStyle = off ? '#ff7d8e' : '#33446b'; g.lineWidth = 2; g.strokeRect(s.x + 1, s.y + 1, s.w - 2, s.h - 2)
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = off ? '#ff7d8e' : '#d8f7ff'; g.font = '16px Bungee, sans-serif'; g.fillText(name, s.x + 12, s.y + 24)
+    g.fillStyle = '#9db8c6'; g.font = "600 13px 'Chakra Petch', sans-serif"; g.fillText(off ? `crashed, back in ${Math.ceil(down)} s` : sub, s.x + 12, s.y + 41)
+    if (i === 1) for (let p = 0; p < 3; p++) { const y = s.y + 52 + p * (tall ? 21 : 52) + (tall ? 0 : 14); g.fillText('P' + p, s.x + 12, y + 5); if (!tall) { g.fillStyle = '#1a2340'; g.fillRect(s.x + 34, y + 13, s.w - 46, 2); g.fillStyle = '#9db8c6' } }
+    if (i) { const x = s.x - 24, y = s.y + s.h / 2; g.strokeStyle = '#33446b'; g.beginPath(); if (tall) { g.moveTo(W / 2, s.y - 15); g.lineTo(W / 2, s.y - 4) } else { g.moveTo(x, y); g.lineTo(x + 14, y); g.moveTo(x + 9, y - 5); g.lineTo(x + 14, y); g.lineTo(x + 9, y + 5) } g.stroke() }
+  })
+  for (const m of kafka.slice(-60)) if (m.at <= clock) { const p = spot(1, 0, m); if (!p.off) box(m.type, p.x, p.y, kafka.indexOf(m) < readK ? 0.4 : 1) }
+  bronze.slice(-120).forEach((m) => { if (m.at <= clock) { const p = spot(2, m.n); if (!p.off) box(m.type, p.x, p.y, m.n < readB ? 0.5 : 1) } })
+  silver.slice(-120).forEach((m, i, a) => { if (m.at <= clock) { const p = spot(3, silver.length - a.length + i); if (!p.off) box(m.type, p.x, p.y) } })
+  for (let i = moving.length; i--;) {
+    const m = moving[i], t = (clock - m.start) / TRIP; if (t < 0) continue
+    const end = m.to(), k = Math.min(1, t), e = k * k * (3 - 2 * k), x = m.from.x + (end.x - m.from.x) * e, y = m.from.y + (end.y - m.from.y) * e
+    if (m.fate && t > 1) { // refused at the door of Silver
+      const f = (t - 1) / 0.9; if (f > 1) { moving.splice(i, 1); continue }
+      box(m.type, x, y + f * 26, 1 - f); g.strokeStyle = m.fate === 'copy' ? '#f4e52e' : '#ff7d8e'; g.lineWidth = 3; g.globalAlpha = 1 - f; g.beginPath(); g.moveTo(x - 11, y - 11 + f * 26); g.lineTo(x + 11, y + 11 + f * 26); g.moveTo(x + 11, y - 11 + f * 26); g.lineTo(x - 11, y + 11 + f * 26); g.stroke(); g.globalAlpha = 1
+    } else if (t > 1) moving.splice(i, 1)
+    else box(m.type, x, y)
+  }
+}
+function step(dt) {
+  clock += dt
+  if (clock >= nextShop) { nextShop = clock + 0.7 + Math.random() * 0.8; const r = Math.random(); if (r < 0.1) send(broken()); else { last = event(); send(last); if (r < 0.24) send(last) } }
+  if (clock >= nextB) { nextB = clock + 2.6; toBronze() }
+  if (down > 0) { down -= dt; if (down <= 0) { $('crash').disabled = false; readB = before; nextS = clock; tip('Silver is back. It did not know if its last batch was saved, so it reads that batch again. Nothing is stored twice.') } }
+  else if (clock >= nextS) { nextS = clock + 2.6; toSilver() }
+  $('nb').textContent = bronze.length; $('ns').textContent = silver.length; $('nx').textContent = nx; $('nd').textContent = nd
+  $('dup').textContent = silver.length - new Set(silver.map((s) => s.id)).size
+}
+const tip = (t) => { $('tip').textContent = t }
+$('one').onclick = () => { last = event(); send(last); tip('One new event. Kafka puts all the events of one customer in the same partition, so they stay in order.') }
+$('two').onclick = () => { last = event(); send(last); send(last); tip('The same event, sent twice. Bronze keeps both, Silver keeps one.') }
+$('bad').onclick = () => { send(broken()); tip('A message cut in the middle. Bronze keeps it as proof, Silver cannot read it and leaves it out.') }
+$('crash').onclick = () => { down = 6; $('crash').disabled = true; tip('Silver is down. Nothing is lost: Bronze keeps filling up.') }
+$('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; $('pause').setAttribute('aria-pressed', paused) }
+addEventListener('resize', () => { size(); moving.length = 0; draw() })
+size()
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) { for (let i = 0; i < 700; i++) step(1 / 30); moving.length = 0; $('pause').click() }
+let was = performance.now()
+requestAnimationFrame(function loop(t) { const dt = Math.min(0.05, (t - was) / 1000); was = t; if (!paused) step(dt); draw(); requestAnimationFrame(loop) })
+</script>
+</body>
+</html>

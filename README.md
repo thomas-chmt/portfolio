@@ -17,7 +17,7 @@ npm run build
 - `src/world/harbor.ts` : le port (mer, grues, cargo, grande roue, kaiju).
 - `src/projects.ts` : les projets (nom, texte, lien, dessin). `src/world/projects.ts` : leurs écrans par quartier (studio, port, arcade), les panneaux, le cimetière et les zones d'approche.
 - `src/arcade.ts` : ouvre un jeu par-dessus la map et met le monde en pause.
-- `public/games/` : les pages jouables (Flappy Bird, SUS Ball, Puissance 4, Snake, données de Brand-Markets, Board Game Rental, Eco-pick, les cinq versions de Picchu). Les piques de Flappy sont dans `flappy/troll.js`.
+- `public/games/` : les pages jouables (Flappy Bird, SUS Ball, Puissance 4, Snake, données de Brand-Markets, sécurité routière, migration du hêtre, pipeline de boutique, effaceur RGPD, Board Game Rental, Eco-pick, les cinq versions de Picchu). Les piques de Flappy sont dans `flappy/troll.js`.
 - `src/world/park.ts` : la salle d'arcade sous la ville et ses deux rampes, place et port (serpent à rouler, panier, Puissance 4 géant, tuyaux). Ses dimensions sont dans `terrain.ts` (`HALL`, `SHAFTS`). Son mot d'entrée et les phrases d'accueil du départ sont dans `index.html` (`#note`, `#talk`).
 - `src/world/holograms.ts` : baleine, dragon, méduses et VTT géants.
 - `src/world/merge.ts` : regroupe le décor fixe pour limiter les appels de rendu.

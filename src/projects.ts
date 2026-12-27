@@ -53,6 +53,43 @@ export const projects: Project[] = [
       c.beginPath(); c.moveTo(-0.95, 0.75); c.bezierCurveTo(-0.3, 0.2, 0.1, 0.9, 0.95, 0); c.stroke()
     },
   },
+  {
+    name: 'Road Safety', tag: 'France, 2024', text: 'Every road accident recorded in France in 2024, by place, month and light. From open government data.', accent: '#ffb84d', play: { page: 'road-safety', label: 'Explore the map' }, links: [repo('Data-integration-tp-Secu-routiere-2024')],
+    draw(c) {
+      // Une route qui part vers l'horizon
+      c.strokeStyle = '#ffb84d'; c.lineWidth = 0.1; c.lineCap = 'round'
+      c.beginPath(); c.moveTo(-0.85, 0.8); c.lineTo(-0.16, -0.75); c.moveTo(0.85, 0.8); c.lineTo(0.16, -0.75); c.stroke()
+      c.fillStyle = '#f4f0e0'; for (const [y, w, h] of [[0.45, 0.13, 0.35], [-0.08, 0.09, 0.28], [-0.5, 0.06, 0.2]]) c.fillRect(-w / 2, y, w, h)
+    },
+  },
+  {
+    name: 'Species Migration', tag: 'Where can beech trees live?', text: 'Three models learn which climate suits the beech tree. Warm the map up and see what is left.', accent: '#7ae06e', play: { page: 'species-migration', label: 'Warm it up' }, links: [repo('Species-migration-prediction')],
+    draw(c) {
+      // Une feuille de hêtre
+      c.strokeStyle = '#7ae06e'; c.lineWidth = 0.1; c.lineCap = c.lineJoin = 'round'
+      c.beginPath(); c.moveTo(0, 0.55); c.bezierCurveTo(-0.85, 0.3, -0.7, -0.5, 0, -0.9); c.bezierCurveTo(0.7, -0.5, 0.85, 0.3, 0, 0.55); c.moveTo(0, 0.92); c.lineTo(0, -0.6); c.stroke()
+      c.lineWidth = 0.05; c.beginPath(); for (const y of [0.3, 0, -0.3]) for (const s of [-1, 1]) { c.moveTo(0, y); c.lineTo(s * 0.4, y - 0.24) } c.stroke()
+    },
+  },
+  {
+    name: 'Shop Pipeline', tag: 'Clicks, cleaned live', text: 'Follows every click in an online shop and cleans it on the way. A team project with Kafka, Spark and Delta Lake.', accent: '#9a8bff', play: { page: 'shop-pipeline', label: 'Run the pipeline' },
+    draw(c) {
+      // Des messages en désordre, un filtre, une file propre
+      c.fillStyle = '#9a8bff'; for (const [x, y] of [[-0.85, -0.55], [-0.62, 0.1], [-0.9, 0.45]]) c.fillRect(x, y, 0.24, 0.24)
+      c.fillStyle = '#ff5f6d'; c.fillRect(-0.55, -0.32, 0.24, 0.24)
+      c.strokeStyle = '#19e0ff'; c.lineWidth = 0.09; c.lineJoin = 'round'; c.beginPath(); c.moveTo(-0.2, -0.75); c.lineTo(0.15, -0.2); c.lineTo(0.15, 0.2); c.lineTo(-0.2, 0.75); c.closePath(); c.stroke()
+      c.fillStyle = '#6dffb0'; for (const x of [0.3, 0.6]) c.fillRect(x, -0.12, 0.24, 0.24)
+    },
+  },
+  {
+    name: 'GDPR Eraser', tag: 'Delete me, everywhere', text: 'Finds one person in a whole database, then erases them. A team project of four: I wrote the eraser.', accent: '#ff5fa2', play: { page: 'gdpr-eraser', label: 'Erase someone' }, links: [repo('GDPR-Toolkit-Find-Protect-Erase-Roku-Nana')],
+    draw(c) {
+      // Une fiche dont le nom est barré
+      c.strokeStyle = '#ff5fa2'; c.lineWidth = 0.09; c.lineJoin = 'round'; c.strokeRect(-0.9, -0.65, 1.8, 1.3)
+      c.beginPath(); c.arc(-0.48, -0.12, 0.17, 0, 7); c.moveTo(-0.74, 0.38); c.arc(-0.48, 0.38, 0.26, Math.PI, 0); c.stroke()
+      c.fillStyle = '#f4f0e0'; c.fillRect(0, -0.34, 0.66, 0.2); c.fillStyle = '#5a6080'; c.fillRect(0, 0.02, 0.66, 0.1); c.fillRect(0, 0.26, 0.42, 0.1)
+    },
+  },
   { name: 'SUS Ball', tag: 'One-on-one space basketball', text: 'Basketball in space, made in Python by a team of six. Play the computer or a friend.', accent: '#ff4a4a', play: { page: 'sus-ball', label: 'Play' }, links: [repo('SUS-Basket')], images: [[red, -0.55, 0.25, 1.1], [blue, 0.55, 0.25, 1.1], [ball, 0, -0.6, 0.6]] },
   {
     name: 'Snake', tag: 'Personal project, 2020', text: "A 2020 personal project in Tkinter (the worst possible library for a game, but young Thomas didn't know better).", accent: '#6dffb0', play: { page: 'snake', label: 'Play' },

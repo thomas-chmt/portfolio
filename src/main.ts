@@ -250,4 +250,9 @@ renderer.setAnimationLoop((now) => {
 goTo(0)
 
 // Accès de debug, absent du build de production.
-if (import.meta.env.DEV) Object.assign(window, { game: { online, riders, regatta, ghost, score, finds, sound, bike, model, chase, input, goTo, advance, renderer, world, render: () => view.render() } })
+if (import.meta.env.DEV) {
+  const game = { online, riders, regatta, ghost, score, finds, sound, bike, model, chase, input, goTo, advance, renderer, world, render: () => view.render() }
+  Object.assign(window, { game })
+  // Essais gardés sur cette machine
+  for (const load of Object.values(import.meta.glob<(g: typeof game) => void>('./local/*.ts', { import: 'default' }))) void load().then((run) => run(game))
+}

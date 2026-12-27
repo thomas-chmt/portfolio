@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GDPR eraser</title>
+<link rel="stylesheet" href="../games.css"><link rel="stylesheet" href="../data.css">
+<style>
+  .split { grid-template-columns: minmax(0, 1.5fr) minmax(250px, 1fr); } @media (max-width: 720px) { .split { grid-template-columns: minmax(0, 1fr); } }
+  section { margin-top: 14px; } h2 { margin: 0 0 4px; }
+  .r { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; padding: 5px 9px; border-left: 3px solid var(--line); background: #0d1222; margin-bottom: 3px; font-size: 14px; overflow-wrap: anywhere; }
+  .r.hit { border-color: var(--sun); } .r.done { border-color: #6dffb0; } .r.gone { border-color: #ff7d8e; color: var(--dim); }
+  .r em { margin-left: auto; font-style: normal; font-size: 13px; color: var(--sun); } .r.done em { color: #6dffb0; } .r.gone em { color: #ff7d8e; }
+  mark { background: var(--sun); color: #080a14; padding: 0 3px; } .tag { color: #6dffb0; } .go { border-color: var(--hot); }
+  ol { padding: 0; list-style: none; font-size: 14px; } ol li { padding: 6px 0; border-bottom: 1px solid var(--line); } ol span { display: block; color: var(--dim); font-size: 13px; }
+  #sum { font-size: 17px; margin-top: 12px; } .zero { color: #6dffb0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>"Please delete all my data." Now find it everywhere.</h1>
+  <h2 style="margin-top:12px">Who is asking?</h2><div class="row" id="who" role="group" aria-label="Customer"></div>
+  <div class="row" style="margin-top:10px"><button id="find">1. Find their data</button><button id="erase" class="go">2. Erase</button><button id="reset">Start again</button></div>
+  <p id="sum" role="status"></p>
+  <div class="split"><div id="db"></div><div><section><h2>Why each thing happens</h2><ol id="log"></ol></section>
+    <p class="note">Every person here is invented. The rules are those of our real tool: a team project of four, where I wrote the eraser. The original is in Python with DuckDB.</p></div></div>
+</main>
+<script type="module">
+const $ = (id) => document.getElementById(id)
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
+// Phone numbers: the range kept for fiction in France. Card and IBAN: public test values.
+const START = () => ({
+  customers: [
+    { customer_id: '10011', name: 'Camille Rousset', email: 'camille@example.com', phone: '+33 6 39 98 12 34', birth_date: '1991-03-08', address: '14 rue des Lilas' },
+    { customer_id: '10042', name: 'Nadia Keller', email: 'nadia.k@example.com', phone: '06 39 98 45 67', birth_date: '1986-11-21', address: '3 quai du Port' },
+    { customer_id: '10077', name: 'Tom Varga', email: 'tom@example.com', phone: '06 39 98 70 70', birth_date: '1999-06-02', address: '88 avenue du Parc' },
+    { customer_id: '10874', name: 'Camille Rousset', email: 'c.rousset@example.org', phone: '06.39.98.12.34', birth_date: '1991-03-08', address: '14, rue des Lilas' },
+  ],
+  orders: [
+    { order_id: '700061', customer_id: '10011', date: '2026-06-24', amount: '343.41 €' }, { order_id: '700102', customer_id: '10042', date: '2026-07-02', amount: '58.00 €' },
+    { order_id: '700159', customer_id: '10874', date: '2026-10-15', amount: '140.32 €' }, { order_id: '700230', customer_id: '10077', date: '2026-11-03', amount: '736.10 €' },
+  ],
+  payments: [
+    { order_id: '700061', method: 'card', card_last4: '4242', amount: '343.41 €' }, { order_id: '700102', method: 'transfer', card_last4: '', amount: '58.00 €' },
+    { order_id: '700159', method: 'card', card_last4: '1881', amount: '140.32 €' }, { order_id: '700230', method: 'card', card_last4: '4444', amount: '736.10 €' },
+  ],
+  tickets: [
+    { ticket_id: '30421', customer_id: '10011', message: 'Please deliver to 14 rue des Lilas. Thanks, Camille', agent_notes: 'Customer born 1991-03-08, verified.' },
+    { ticket_id: '30422', customer_id: '10042', message: 'Refund me on FR76 3000 6000 0112 3456 7890 189. Name on the account: Nadia Keller.', agent_notes: '' },
+    { ticket_id: '30423', customer_id: '10077', message: 'My card 4242 4242 4242 4242 was charged twice! Tom', agent_notes: 'Customer angry.' },
+    { ticket_id: '30424', customer_id: '10077', message: 'Nadia Keller ordered for me, call her on 0639984567.', agent_notes: '' },
+  ],
+  marketing: [{ customer_id: '10011', email: 'camille@example.com', campaign: 'spring_2026' }, { customer_id: '10042', email: 'nadia.k@example.com', campaign: 'spring_2026' }, { customer_id: '10077', email: 'tom@example.com', campaign: 'spring_2026' }],
+})
+const TITLE = { customers: 'Customer accounts', orders: 'Orders', payments: 'Payments', tickets: 'Support messages', marketing: 'Newsletter list' }
+// Same patterns, in the same order, as src/erase_customer.py
+const RULES = [
+  ['<EMAIL>', /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g], ['<IBAN>', /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b/g], ['<CARD>', /\b\d{4}(?:[ -]?\d{4}){3}\b/g],
+  ['<PHONE>', /(?:\+\d{2,3}[\s.-]?|\b0)\d(?:[\s.-]?\d){7,9}\b/g], ['<DATE>', /\b\d{4}-\d{2}-\d{2}\b|\b\d{2}\/\d{2}\/\d{4}\b/g], ['<PERSON>', /(?<=Name on the account: )[^.]+/g],
+  ['<ADDRESS>', /(?:\b\d{1,4},?\s+)?\b(?:rue|avenue|boulevard|chemin|place|impasse|quai|route)\b[^,.\n]*/gi],
+]
+const core = (p) => { const d = p.replace(/\D/g, ''); return d.length >= 9 ? d.slice(-9) : '' }
+const rx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** The account in the request and its twins: same email, or same phone and birth date. */
+function accounts(id) { const t = db.customers.find((c) => c.customer_id === id); return db.customers.filter((c) => c === t || c.email === t.email || (core(c.phone) === core(t.phone) && c.birth_date === t.birth_date)) }
+/** One pattern for this person's email, phone in any format, full name and street. */
+function pattern(list) {
+  const p = new Set()
+  for (const a of list) { p.add(rx(a.email)); p.add('(?:(?:\\+|00)\\d{2,3}[\\s.\\-]*|\\b0)?' + [...core(a.phone)].join('[\\s.\\-]*')); p.add('\\b' + a.name.split(' ').map(rx).join('\\s+') + '\\b'); p.add('\\b' + a.address.match(/[\p{L}\d]+/gu).join('[^\\p{L}\\d]+') + '\\b') }
+  return new RegExp([...p].join('|'), 'giu')
+}
+function redact(text, who) { for (const [label, r] of RULES) text = text.replace(r, label); return text.replace(who.all, '<PERSON>').replace(who.names, '<PERSON>') }
+
+let db, who, state, id = '10011', plan, log
+const KEEP = '10 years', all = () => Object.entries(db).flatMap(([t, rows]) => rows.map((r) => [t, r]))
+function select(next) { id = next; db = START(); state = 'idle'; who = null; plan = new Map(); log = []; draw() }
+function find() {
+  const list = accounts(id), ids = new Set(list.map((a) => a.customer_id)), names = new RegExp('\\b(?:' + [...new Set(list.flatMap((a) => a.name.split(' ')))].map(rx).join('|') + ')\\b', 'gi')
+  who = { list, ids, all: pattern(list), names }; plan = new Map()
+  const theirs = new Set(db.orders.filter((o) => ids.has(o.customer_id)).map((o) => o.order_id))
+  for (const [t, r] of all()) {
+    const own = ids.has(r.customer_id) || (t === 'payments' && theirs.has(r.order_id))
+    if (own) plan.set(r, { customers: r.customer_id === id ? 'delete' : 'delete: second account, same phone', marketing: 'delete', orders: `keep ${KEEP}, unlink`, payments: r.card_last4 ? `keep ${KEEP}, hide card` : `keep ${KEEP}`, tickets: 'keep 5 years, hide details' }[t])
+    else if (Object.values(r).some((v) => { who.all.lastIndex = 0; return who.all.test(v) })) plan.set(r, "someone else's message, hide the name")
+  }
+  state = 'found'; draw()
+}
+function erase() {
+  const ghost = 'ERASED-' + [...crypto.getRandomValues(new Uint8Array(3))].map((b) => b.toString(16).padStart(2, '0')).join(''), n = { customers: 0, orders: 0, payments: 0, tickets: 0, marketing: 0, other: 0 }
+  for (const [t, r] of all()) {
+    if (!plan.has(r)) continue
+    const own = t === 'payments' || who.ids.has(r.customer_id)
+    own ? n[t]++ : n.other++
+    if (t === 'customers' || t === 'marketing') r.gone = true
+    else if (t === 'orders') r.customer_id = ghost
+    else if (t === 'payments') r.card_last4 = r.card_last4 && '<HIDDEN>'
+    else if (own) { r.customer_id = ghost; r.message = redact(r.message, who); r.agent_notes = redact(r.agent_notes, who) }
+    else for (const k in r) r[k] = r[k].replace(who.all, '<PERSON>')
+  }
+  for (const t of ['customers', 'marketing']) db[t] = db[t].map((r) => r.gone ? { gone: true } : r)
+  log = [
+    [`${n.marketing} newsletter row deleted`, 'Consent is withdrawn. A scrambled copy of the email is kept, so nobody adds them back by mistake.'],
+    [`${n.tickets} support message${n.tickets > 1 ? 's' : ''} kept, details hidden`, 'Needed for 5 years in case of a dispute, but not with a name in it.'],
+    [`${n.payments} payment${n.payments > 1 ? 's' : ''} and ${n.orders} order${n.orders > 1 ? 's' : ''} kept`, 'French law: accounting records stay 10 years. The customer number becomes a random one, never a scrambled one that could be guessed.'],
+    ...(n.other ? [[`${n.other} message from someone else cleaned`, 'It mentioned this person.']] : []),
+    [`${n.customers} account${n.customers > 1 ? 's' : ''} deleted`, 'The contract is over, so there is no reason to keep them.'],
+  ]
+  state = 'done'; draw()
+}
+/** Same idea as the tool's last step: search everything again. It must find nothing. */
+function left() { return all().filter(([, r]) => !r.gone && Object.values(r).some((v) => { who.all.lastIndex = 0; return who.ids.has(v) || who.all.test(v) })).length }
+function text(v, row) {
+  let s = esc(v)
+  if (state === 'done') return s.replace(/&#60;([A-Z]+)&#62;|(ERASED-\w+)/g, (m) => `<b class="tag">${m}</b>`)
+  if (state !== 'found' || !plan.has(row)) return s
+  // Only this person's data is highlighted
+  const spots = []; const own = !row.order_id && who.ids.has(row.customer_id)
+  for (const r of [who.all, ...(own ? [who.names, ...RULES.map((x) => x[1])] : [])]) for (const m of String(v).matchAll(new RegExp(r.source, r.flags))) spots.push([m.index, m.index + m[0].length])
+  if (who.ids.has(v)) spots.push([0, v.length])
+  spots.sort((a, b) => a[0] - b[0]); let out = '', at = 0
+  for (const [a, b] of spots) { if (b <= at) continue; const from = Math.max(a, at); out += esc(v.slice(at, from)) + `<mark>${esc(v.slice(from, b))}</mark>`; at = b }
+  return out + esc(v.slice(at))
+}
+function draw() {
+  $('db').innerHTML = Object.entries(db).map(([t, rows]) => `<section><h2>${TITLE[t]}</h2>${rows.map((r) => {
+    if (r.gone) return '<div class="r gone"><span>row deleted</span></div>'
+    const p = plan.get(r), hide = (k) => k === 'card_last4' && r[k]
+    return `<div class="r ${p ? (state === 'done' ? 'done' : 'hit') : ''}">${Object.entries(r).filter(([, v]) => v).map(([k, v]) => `<span title="${k}">${hide(k) ? (state === 'found' && p ? `<mark>card ending ${esc(v)}</mark>` : `card ${v[0] === '<' ? '' : 'ending '}${text(v, r)}`) : text(v, r)}</span>`).join('')}${p ? `<em>${state === 'done' ? 'kept, anonymous' : p}</em>` : ''}</div>`
+  }).join('')}</section>`).join('')
+  const t = START().customers.find((c) => c.customer_id === id).name
+  $('sum').innerHTML = state === 'idle' ? `${t} wants to be forgotten. Their data is spread over five tables.` : state === 'found' ? `${plan.size} places found for ${t}. Nothing has changed yet.` : `Searched everything again: <b class="${left() ? '' : 'zero'}">${left()} traces left</b> of ${t}.`
+  $('log').innerHTML = log.length ? log.map(([a, b]) => `<li>${a}<span>${b}</span></li>`).join('') : '<li>Erase someone to see the legal reason for each step.</li>'
+  $('find').disabled = state !== 'idle'; $('erase').disabled = state !== 'found'
+  for (const b of $('who').children) b.setAttribute('aria-pressed', b.dataset.id === id)
+}
+for (const c of START().customers.slice(0, 3)) { const b = document.createElement('button'); b.textContent = c.name; b.dataset.id = c.customer_id; b.onclick = () => select(c.customer_id); $('who').append(b) }
+$('find').onclick = find; $('erase').onclick = erase; $('reset').onclick = () => select(id)
+select(id)
+</script>
+</body>
+</html>

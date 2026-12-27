@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Road Safety France 2024</title>
+<link rel="stylesheet" href="../games.css"><link rel="stylesheet" href="../data.css">
+<style>
+  .months { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; height: 116px; }
+  .months button { min-height: 0; padding: 0; border: 0; background: none; color: var(--dim); font-size: 12px; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; }
+  .months i { background: #2b86a3; border-radius: 4px 4px 0 0; margin: 0 1px 4px; } .months button:hover i, .months [aria-pressed=true] i { background: var(--cyan); } .months [aria-pressed=true] { color: var(--paper); }
+  .bar { display: grid; grid-template-columns: 148px 1fr 52px; gap: 8px; align-items: center; font-size: 14px; margin: 5px 0; } .bar i { height: 12px; background: var(--cyan); border-radius: 0 4px 4px 0; } .bar b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main class="split">
+  <div>
+    <canvas id="map" role="img" aria-label="Map of France: number of road accidents with injuries in each 16 km square"></canvas>
+    <div class="key"><span>Fewer</span><i id="ramp"></i><span id="top">More</span></div>
+    <p id="read" role="status"></p>
+  </div>
+  <div>
+    <h1>Road accidents with injuries, France 2024</h1>
+    <h2>Worst injury</h2><div class="row" id="sev" role="group" aria-label="Worst injury"></div>
+    <dl><div><dt>Accidents</dt><dd id="n"></dd></div><div><dt>People killed</dt><dd id="dead"></dd></div></dl>
+    <h2>By month <span id="mo">click a month</span></h2><div class="months" id="months" role="group" aria-label="Month"></div>
+    <h2>Share of accidents that were fatal <span>by light</span></h2><div id="light"></div>
+    <p class="note">My pipeline cleans four government files in three stages (bronze, silver, gold), then the dashboard reads the last one. Here you see totals only, by 16 km square. Source: ONISR, data.gouv.fr. Overseas areas are counted but not on the map.</p>
+    <details><summary>Show the numbers</summary><table><thead><tr><th>Month</th><th>Accidents</th><th>Fatal</th><th>Killed</th></tr></thead><tbody id="rows"></tbody></table></details>
+  </div>
+</main>
+<script type="module">
+const d = await (await fetch('data.json')).json(), $ = (id) => document.getElementById(id)
+const M = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const SEV = ['All', 'Light', 'Hospital', 'Fatal'], LIGHT = ['Daylight', 'Dusk or dawn', 'Night, no street light', 'Night, street lights on']
+const DEP = '01 Ain,02 Aisne,03 Allier,04 Alpes-de-Haute-Provence,05 Hautes-Alpes,06 Alpes-Maritimes,07 Ardèche,08 Ardennes,09 Ariège,10 Aube,11 Aude,12 Aveyron,13 Bouches-du-Rhône,14 Calvados,15 Cantal,16 Charente,17 Charente-Maritime,18 Cher,19 Corrèze,2A Corse-du-Sud,2B Haute-Corse,21 Côte-d\'Or,22 Côtes-d\'Armor,23 Creuse,24 Dordogne,25 Doubs,26 Drôme,27 Eure,28 Eure-et-Loir,29 Finistère,30 Gard,31 Haute-Garonne,32 Gers,33 Gironde,34 Hérault,35 Ille-et-Vilaine,36 Indre,37 Indre-et-Loire,38 Isère,39 Jura,40 Landes,41 Loir-et-Cher,42 Loire,43 Haute-Loire,44 Loire-Atlantique,45 Loiret,46 Lot,47 Lot-et-Garonne,48 Lozère,49 Maine-et-Loire,50 Manche,51 Marne,52 Haute-Marne,53 Mayenne,54 Meurthe-et-Moselle,55 Meuse,56 Morbihan,57 Moselle,58 Nièvre,59 Nord,60 Oise,61 Orne,62 Pas-de-Calais,63 Puy-de-Dôme,64 Pyrénées-Atlantiques,65 Hautes-Pyrénées,66 Pyrénées-Orientales,67 Bas-Rhin,68 Haut-Rhin,69 Rhône,70 Haute-Saône,71 Saône-et-Loire,72 Sarthe,73 Savoie,74 Haute-Savoie,75 Paris,76 Seine-Maritime,77 Seine-et-Marne,78 Yvelines,79 Deux-Sèvres,80 Somme,81 Tarn,82 Tarn-et-Garonne,83 Var,84 Vaucluse,85 Vendée,86 Vienne,87 Haute-Vienne,88 Vosges,89 Yonne,90 Territoire de Belfort,91 Essonne,92 Hauts-de-Seine,93 Seine-Saint-Denis,94 Val-de-Marne,95 Val-d\'Oise'
+const dep = Object.fromEntries(DEP.split(',').map((s) => [s.slice(0, 2), s.slice(3)]))
+const CITY = [['Paris', 48.857, 2.352], ['Lyon', 45.76, 4.835], ['Marseille', 43.296, 5.37], ['Bordeaux', 44.838, -0.579], ['Lille', 50.63, 3.06], ['Nantes', 47.218, -1.553], ['Strasbourg', 48.573, 7.752], ['Toulouse', 43.605, 1.444], ['Brest', 48.39, -4.486]]
+const num = (n) => n.toLocaleString('en-GB'), many = (n) => `${num(n)} accident${n === 1 ? '' : 's'}`
+// Each cell holds 36 counts (12 months x 3 severities); a negative number is a run of zeros
+const cells = d.cells.map(([c, r, code, enc]) => { const v = []; for (const n of enc) n < 0 ? v.push(...Array(-n).fill(0)) : v.push(n); while (v.length < 36) v.push(0); return { c, r, code, v } })
+let sev = 0, month = -1, over = null
+const RAMP = ['#12303f', '#175064', '#1b7690', '#1aa3c4', '#19e0ff', '#c9f7ff']
+$('ramp').style.background = `linear-gradient(90deg, ${RAMP})`
+const take = (v) => { let n = 0; for (let m = 0; m < 12; m++) if (month < 0 || m === month) for (let s = 0; s < 3; s++) if (!sev || s === sev - 1) n += v[m * 3 + s]; return n }
+const row = (a) => sev ? a[sev - 1] : a[0] + a[1] + a[2]
+const cv = $('map'), g = cv.getContext('2d')
+let k = 1
+function map() {
+  const W = cv.clientWidth, dpr = Math.min(2, devicePixelRatio || 1); k = W / d.cols
+  const H = d.rows * k; cv.style.height = H + 'px'; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0)
+  const n = cells.map((c) => take(c.v)), hi = [...n].sort((a, b) => b - a)[12] || 1
+  cells.forEach((c, i) => {
+    const t = n[i] ? Math.min(1, Math.log1p(n[i]) / Math.log1p(hi)) : -1
+    g.fillStyle = t < 0 ? '#101627' : RAMP[Math.min(5, Math.floor(t * 6))]
+    g.fillRect(c.c * k + 0.5, c.r * k + 0.5, k - 1, k - 1)
+  })
+  $('top').textContent = `${num(hi)} or more in a square`
+  g.font = "600 13px 'Chakra Petch', sans-serif"; g.lineWidth = 4; g.strokeStyle = '#080a14'; g.fillStyle = '#fff'; g.textBaseline = 'middle'
+  for (const [name, la, lo] of CITY) {
+    const x = (lo + 5.6) * Math.cos(46.5 * Math.PI / 180) * 111.2 / d.size * k, y = (51.6 - la) * 111.2 / d.size * k
+    const right = x + 8 + g.measureText(name).width < W
+    g.textAlign = right ? 'left' : 'right'; g.beginPath(); g.arc(x, y, 3, 0, 7); g.stroke(); g.fill(); g.strokeText(name, x + (right ? 8 : -8), y); g.fillText(name, x + (right ? 8 : -8), y)
+  }
+  if (over) { g.strokeStyle = '#f4e52e'; g.lineWidth = 2; g.strokeRect(over.c * k, over.r * k, k, k) }
+}
+function read() { $('read').textContent = over ? `${dep[over.code] ?? over.code}: ${many(take(over.v))} in this square, ${num(cells.filter((c) => c.code === over.code).reduce((n, c) => n + take(c.v), 0))} around the department` : 'Move over the map, or tap it, to read a square.' }
+function draw() {
+  const of = d.months.map(row), hi = Math.max(...of), sum = (a) => a.reduce((x, y) => x + y, 0)
+  ;[...$('sev').children].forEach((b, i) => b.setAttribute('aria-pressed', i === sev))
+  ;[...$('months').children].forEach((b, i) => { b.setAttribute('aria-pressed', i === month); b.setAttribute('aria-label', `${M[i]}: ${many(of[i])}`); b.title = `${M[i]}: ${many(of[i])}`; b.firstChild.style.height = of[i] / hi * 90 + 'px' })
+  $('mo').textContent = month < 0 ? 'click a month' : `${M[month]} only, click again for the year`
+  $('n').textContent = num(month < 0 ? sum(of) : of[month]); $('dead').textContent = num(month < 0 ? sum(d.killed) : d.killed[month])
+  const share = d.light.map((l) => { const m = month < 0 ? l : [l[month]]; return sum(m.map((a) => a[2])) / sum(m.map((a) => a[0] + a[1] + a[2])) })
+  $('light').innerHTML = share.map((p, i) => `<div class="bar"><span>${LIGHT[i]}</span><i style="width:${p / Math.max(...share) * 100}%"></i><b>${(p * 100).toFixed(1)}%</b></div>`).join('')
+  map(); read()
+}
+SEV.forEach((t, i) => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { sev = i; draw() }; $('sev').append(b) })
+M.forEach((t, i) => { const b = document.createElement('button'); b.append(document.createElement('i'), t[0]); b.onclick = () => { month = month === i ? -1 : i; draw() }; $('months').append(b) })
+$('rows').innerHTML = d.months.map((a, i) => `<tr><td>${M[i]}</td><td>${num(a[0] + a[1] + a[2])}</td><td>${num(a[2])}</td><td>${num(d.killed[i])}</td></tr>`).join('')
+cv.onpointermove = cv.onpointerdown = (e) => { const b = cv.getBoundingClientRect(), c = Math.floor((e.clientX - b.left) / k), r = Math.floor((e.clientY - b.top) / k), o = cells.find((q) => q.c === c && q.r === r) ?? null; if (o !== over) { over = o; map(); read() } }
+addEventListener('resize', map)
+document.fonts.ready.then(draw)
+</script>
+</body>
+</html>

@@ -215,13 +215,28 @@ export const KAIJU = { x: -48, z: 330 }
     crates.push({ x0, x1, z0, z1, y0, y1, color }); add('box', [x0, x1], [z0, z1], y0, y1, 0, '+x', { hidden: true })
   }
   const box = (x0: number, x1: number, z0: number, z1: number, base: number, top: number, color: number) => add('box', [x0, x1], [z0, z1], base, top, color)
-  // Ligne des conteneurs : on monte par paliers, on saute, puis au choix : tout droit on redescend, à droite la piste haute
-  const z: [number, number] = [204.6, 212.4], up = { base: 2.6 }
-  add('ramp', [-88, -78], z, 0, 2.6, C.wood, '+x')
-  crate(-78, -66, z[0], z[1], 0, 2.6, 0); crate(-66, -56, z[0], z[1], 0, 2.6, 1)
-  add('ramp', [-66, -56], z, 0, 5.2, C.wood, '+x', up)
-  crate(-56, -42, z[0], z[1], 0, 5.2, 2); add('kick', [-46, -42], [206, 211], 5.2, 6.3, C.coral, '+x', { pow: 1.6 })
-  crate(-34, -18, 202, 215, 0, 5.2, 3); add('ramp', [-18, -6], z, 0, 5.2, C.wood, '-x')
+  // Le labyrinthe : on entre au sud, on en sort à l'est dans une cour, et une rampe monte sur les murs.
+  // Là-haut on saute de conteneur en conteneur, vers l'ouest puis retour vers l'est. Un saut manqué, et on retombe dedans.
+  /** Un mur : une file de conteneurs d'une dizaine de mètres, sur `n` étages. */
+  const wall = (x0: number, x1: number, z0: number, z1: number, color: number, n = 1) => {
+    const k = Math.max(1, Math.round((x1 - x0) / 10)), w = (x1 - x0) / k
+    for (let i = 0; i < k; i++) crate(x0 + w * i, x0 + w * (i + 1), z0, z1, 0, 2.6 * n, (color + i) % 5)
+  }
+  // Le tour, avec l'entrée au sud, puis la cour de sortie
+  wall(-82.6, -56, 197.8, 200.4, 0); wall(-50.6, -40, 197.8, 200.4, 4); wall(-82.6, -80, 200.4, 205.8, 2)
+  wall(-42.6, -40, 200.4, 205.8, 1); wall(-42.6, -40, 211, 219, 2); wall(-76, -32, 229.6, 232.2, 3)
+  wall(-40, -34, 213.8, 216.4, 0); wall(-32, -29.4, 215, 232.2, 4)
+  // Dedans : deux cloisons hautes, un long mur, et une chicane avant la sortie
+  wall(-66.6, -64, 200.4, 205.8, 1, 2); wall(-58.6, -56, 211, 216.4, 3, 2); wall(-74.6, -42.6, 216.4, 219, 1)
+  for (const [x, at] of [[-74.6, 219], [-66.6, 221.7], [-58.6, 219], [-50.6, 221.7]]) crate(x, x + 2.6, at, at + 2.7, 0, 2.6, 0)
+  // Là-haut, vers l'ouest
+  add('ramp', [-48, -40], [224.4, 229.6], 0, 2.6, C.wood, '-x')
+  wall(-56, -48, 224.4, 229.6, 2); wall(-70, -61.4, 224.4, 229.6, 0); wall(-80, -76, 224.4, 229.6, 3)
+  wall(-92, -80, 205.8, 229.6, 3)
+  // Et retour vers l'est, en montant d'un étage
+  wall(-74.6, -64, 205.8, 211, 1); wall(-58.6, -48, 205.8, 211, 4); add('ramp', [-56, -48], [205.8, 211], 0, 5.2, C.wood, '+x', { base: 2.6 })
+  wall(-43.5, -38.5, 205.8, 211, 2, 2)
+  crate(-34, -18, 202, 215, 0, 5.2, 3); add('ramp', [-18, -6], [204.6, 212.4], 0, 5.2, C.wood, '-x')
   // La piste haute, posée sur des piles : elle quitte le quai à 13 m et finit sur une barge au pied de la bête
   add('ramp', [-27, -19], [215, 240], 5.2, 12, C.slab, '+z', { thick: 0.5 })
   add('box', [-27, -19], [240, 250], 11.5, 12, C.slab, '+z', { thick: 0.5 })
@@ -234,10 +249,10 @@ export const KAIJU = { x: -48, z: 330 }
     boosts.push({ x0: x1 - 10, x1: x1 - 5, z0: 306, z1: 310, y: 1, dir: '+x', speed: 15 })
   }
   box(50, 62, 300, 313, -4, 1.4, C.slab)
-  // Piles de conteneurs autour, en chicane au sol et sous la piste haute
+  // Piles de conteneurs autour, en chicane au sol et sous la piste haute. L'ordre compte : il décide qui porte un logo (harbor.ts)
   for (const [x, zz, n, c] of [
-    [-84, 193, 2, 1], [-70, 193, 1, 2], [-54, 195, 3, 0], [-38, 193, 1, 3], [-26, 193, 2, 4],
-    [-52, 218, 2, 4], [-42, 222, 1, 0], [-14, 218, 3, 1], [-29, 224, 2, 2], [-29, 234, 3, 0], [-29, 244, 4, 3], [-50, 232, 1, 1], [-12, 228, 2, 2], [-10, 240, 1, 4], [58, 196, 2, 3], [79, 214, 3, 0], [79, 230, 2, 4],
+    [-10, 240, 1, 4], [-70, 193, 1, 2], [-84, 193, 2, 1], [-49, 195, 3, 0], [-26, 193, 2, 4],
+    [-14, 218, 3, 1], [-29, 224, 2, 2], [-29, 234, 3, 0], [-29, 244, 4, 3], [-12, 228, 2, 2], [58, 196, 2, 3], [79, 196, 2, 1], [79, 214, 3, 0], [79, 230, 2, 4],
   ]) for (let i = 0; i < n; i++) crate(x + (i % 2) * 1.2, x + 12 + (i % 2) * 1.2, zz, zz + 2.6, i * 2.6, (i + 1) * 2.6, (c + i * 2) % 5)
   // Half-pipe
   add('kick', [18, 22.5], [196, 238], 0, 3.4, C.teal, '-x', { pow: 2.1 }); box(12.5, 18, 196, 238, 0, 3.4, C.slab)
@@ -257,7 +272,7 @@ export const KAIJU = { x: -48, z: 330 }
   boosts.push(
     { x0: -84, x1: -74, z0: 178, z1: 184, y: 0, dir: '+x', speed: 26 },
     { x0: 68, x1: 74, z0: 194, z1: 200, y: 0, dir: '+z', speed: 17 }, { x0: 68, x1: 74, z0: 242, z1: 249, y: 0, dir: '+z', speed: 19 },
-    { x0: 30, x1: 37, z0: 278.5, z1: 283.5, y: SHIP.deck, dir: '+x', speed: 17 }, { x0: -54, x1: -48, z0: 206.5, z1: 210.5, y: 5.2, dir: '+x', speed: 15 },
+    { x0: 30, x1: 37, z0: 278.5, z1: 283.5, y: SHIP.deck, dir: '+x', speed: 17 }, { x0: -55.3, x1: -51.3, z0: 188, z1: 196, y: 0, dir: '+z', speed: 11 }, { x0: -88, x1: -82.5, z0: 206.4, z1: 210.4, y: 2.6, dir: '+x', speed: 11 }, { x0: -55.5, x1: -50, z0: 206.4, z1: 210.4, y: 3.6, dir: '+x', speed: 11 },
     { x0: -25.5, x1: -20.5, z0: 241, z1: 248, y: 12, dir: '+z', speed: 18 },
   )
   pads.push({ x: 33, y: 0, z: 217, r: 2.2, power: 15 }, { x: 80, y: 1.4, z: 290, r: 2, power: 14 })

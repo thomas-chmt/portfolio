@@ -16,8 +16,8 @@ const SCREENS: Screen[] = [
   street(0, 4.4, 14, 6.4), street(4, 3.4, 13, 5),
   // Et plus loin dans le quartier, de part et d'autre de l'avenue sous le pont
   { x: b[1].x1 + 0.12, y: 4.4, z: mid(1)[1], ry: Math.PI / 2, w: 13, h: 5.6, ground: 0 }, street(5, 4, 13, 5),
-  // Le port : la donnée, sur une pile de conteneurs
-  { x: 64.6, y: 2.7, z: 195.84, ry: Math.PI, w: 11.6, h: 4.6, ground: 0 },
+  // Le port : la donnée, chaque projet sur sa pile de conteneurs
+  ...[[64.6, 195.84], [85.6, 195.84], [-42.4, 194.84], [-19.4, 192.84], [-77.4, 192.84]].map(([x, z]) => ({ x, y: 2.7, z, ry: Math.PI, w: 11.6, h: 4.6, ground: 0 })),
   // La salle d'arcade, sous la ville : panneau de basket, flanc du serpent, fenêtre entre deux tuyaux, socle du Puissance 4
   hall({ x: HOOP.x, y: 8.1, z: HOOP.board - 0.04, ry: Math.PI, w: 14.6, h: 7.8, ground: 0, far: 33 }),
   hall({ x: 151.8, y: 5.7, z: PARK.road, ry: -Math.PI / 2, w: 11.6, h: 4.8, ground: 0 }),
@@ -28,6 +28,7 @@ const SCREENS: Screen[] = [
 const SIGNS: { text: string; icon: Icon; color: string; x: number; y: number; z: number; ry: number; w: number; h: number }[] = [
   { text: 'STUDIO', icon: 'bolt', color: '#b45cff', x: b[0].x0 - 0.12, y: 9.3, z: mid(0)[1], ry: -Math.PI / 2, w: 10, h: 2 },
   { text: 'DATA DOCK', icon: 'fish', color: '#19e0ff', x: 64.6, y: 6.5, z: 195.84, ry: Math.PI, w: 11.6, h: 2 },
+  { text: 'DATA DOCK', icon: 'fish', color: '#19e0ff', x: -42.4, y: 6.5, z: 194.84, ry: Math.PI, w: 11.6, h: 2 },
   // Dans la salle d'arcade, au-dessus de la rampe qui sort sur le port
   { text: 'DATA DOCK', icon: 'fish', color: '#19e0ff', x: 4, y: HALL.floor + 9.4, z: HALL.z1 - 0.12, ry: Math.PI, w: 11.6, h: 2 },
 ]

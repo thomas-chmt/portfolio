@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Species Migration</title>
+<link rel="stylesheet" href="../games.css"><link rel="stylesheet" href="../data.css">
+<style>
+  input[type=range] { width: 100%; height: 44px; accent-color: #6dff9c; cursor: pointer; } .warm { display: flex; justify-content: space-between; color: var(--dim); font-size: 13px; }
+  #deg { color: #6dff9c; font-size: 26px; }
+</style>
+</head>
+<body>
+<main class="split">
+  <div>
+    <canvas id="map" role="img" aria-label="Map of Europe: how well the climate of about 3,000 places suits beech trees"></canvas>
+    <div class="key"><span>Too hot, cold or dry</span><i id="ramp"></i><span>Good for beech</span></div>
+    <p id="read" role="status"></p>
+  </div>
+  <div>
+    <h1>Where could beech trees live if Europe gets warmer?</h1>
+    <h2>Warming <span id="deg"></span></h2>
+    <input id="t" type="range" min="0" max="4" step="0.1" value="0" aria-label="Warming in degrees">
+    <div class="warm"><span>Today</span><span>+2 °C</span><span>+4 °C</span></div>
+    <dl><div><dt>Suitable places</dt><dd id="n"></dd></div><div><dt>Their centre moved</dt><dd id="move"></dd></div></dl>
+    <h2>Model <span id="auc"></span></h2><div class="row" id="models" role="group" aria-label="Model"></div>
+    <p class="note" id="say"></p>
+    <p class="note">Real beech sightings from GBIF and climate data from CHELSA. My notebooks compare these models on today's climate. The slider is a simple what-if added for this page: it warms every place by the same amount and changes nothing else, so it is not a forecast.</p>
+  </div>
+</main>
+<script type="module">
+const d = await (await fetch('data.json')).json(), $ = (id) => document.getElementById(id)
+const A = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_', code = Object.fromEntries([...A].map((c, i) => [c, i / 63]))
+const P = d.models.map((m) => m.p.map((s) => Float32Array.from(s, (c) => code[c])))
+// Test scores printed in the project's notebooks
+const AUC = [0.926, 0.9, 0.902]
+const SAY = ['It learned that beech likes neither cold nor heat, so the south empties and the north opens up.', 'It agrees with the neural network: less room, further north.', 'It can only learn "warmer is better" or "warmer is worse", never "just right". So it misses the problem, with almost the same score on today\'s map.']
+const RAMP = ['#2a3454', '#1d3b40', '#20604f', '#2a9163', '#44c97c', '#8dffb5']
+$('ramp').style.background = `linear-gradient(90deg, ${RAMP})`
+const CITY = [['Paris', 48.86, 2.35], ['London', 51.5, -0.13], ['Berlin', 52.52, 13.4], ['Madrid', 40.42, -3.7], ['Rome', 41.9, 12.5], ['Oslo', 59.9, 10.75], ['Warsaw', 52.23, 21], ['Athens', 37.98, 23.73], ['Helsinki', 60.17, 24.94]]
+const LO = -11, HI = 35.5, TOP = 72, BOT = 34.5, C = Math.cos(53 * Math.PI / 180)
+let m = 0, over = -1, k = 1
+const cv = $('map'), g = cv.getContext('2d'), now = new Float32Array(d.sites.length)
+const X = (lo) => (lo - LO) * C * k, Y = (la) => (TOP - la) * k
+function map() {
+  const W = cv.clientWidth, dpr = Math.min(2, devicePixelRatio || 1); k = W / ((HI - LO) * C)
+  const H = (TOP - BOT) * k; cv.style.height = H + 'px'; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0)
+  const s = Math.max(2, W / 170)
+  g.beginPath(); for (const p of d.land) { p.forEach(([lo, la], i) => g[i ? 'lineTo' : 'moveTo'](X(lo), Y(la))); g.closePath() }
+  g.fillStyle = '#0f1526'; g.fill(); g.strokeStyle = '#33446b'; g.lineWidth = 1.5; g.lineJoin = 'round'; g.stroke()
+  // The best places are drawn last, on top
+  for (let b = 0; b < 6; b++) { g.fillStyle = RAMP[b]; g.beginPath(); d.sites.forEach(([la, lo], i) => { if (Math.min(5, Math.floor(now[i] * 6)) === b) { const x = X(lo), y = Y(la); g.moveTo(x + s, y); g.arc(x, y, s, 0, 7) } }); g.fill() }
+  g.font = "600 13px 'Chakra Petch', sans-serif"; g.lineWidth = 4; g.strokeStyle = '#080a14'; g.fillStyle = '#fff'; g.textBaseline = 'middle'
+  for (const [name, la, lo] of CITY) { const x = X(lo), y = Y(la), left = x + 8 + g.measureText(name).width > W; g.textAlign = left ? 'right' : 'left'; g.beginPath(); g.arc(x, y, 3, 0, 7); g.stroke(); g.fill(); g.strokeText(name, x + (left ? -8 : 8), y); g.fillText(name, x + (left ? -8 : 8), y) }
+  if (over >= 0) { const [la, lo] = d.sites[over]; g.strokeStyle = '#f4e52e'; g.lineWidth = 2.5; g.beginPath(); g.arc(X(lo), Y(la), s + 4, 0, 7); g.stroke() }
+}
+const mid = (p) => { let n = 0, s = 0; p.forEach((v, i) => { if (v > 0.5) { n++; s += d.sites[i][0] } }); return [n, s / n] }
+function draw() {
+  const t = +$('t').value, a = Math.min(3, Math.floor(t)), f = t - a
+  for (let i = 0; i < now.length; i++) now[i] = P[m][a][i] * (1 - f) + P[m][a + 1][i] * f
+  const [n, la] = mid(now), [n0, la0] = mid(P[m][0]), km = Math.round((la - la0) * 111 / 5) * 5, pc = Math.round((n / n0 - 1) * 100)
+  $('deg').textContent = t ? `+${t.toFixed(1)} °C` : 'today'; $('n').textContent = n.toLocaleString('en-GB') + (t && pc ? ` (${pc > 0 ? '+' : ''}${pc}%)` : '')
+  $('move').textContent = !t || !km ? '0 km' : `${Math.abs(km)} km ${km > 0 ? 'north' : 'south'}`
+  $('auc').textContent = `test score ${AUC[m].toFixed(2)} out of 1`; $('say').textContent = SAY[m]
+  ;[...$('models').children].forEach((b, i) => b.setAttribute('aria-pressed', i === m))
+  map(); read()
+}
+function read() {
+  if (over < 0) { $('read').textContent = 'Move over the map, or tap it, to read a place.'; return }
+  const [, , temp, rain, seen] = d.sites[over], t = +$('t').value
+  $('read').textContent = `${(temp / 10 + t).toFixed(1)} °C on average, ${rain} mm of rain a year · ${Math.round(now[over] * 100)}% suitable${seen ? ' · beech seen here' : ''}`
+}
+d.models.forEach((q, i) => { const b = document.createElement('button'); b.textContent = q.name; b.onclick = () => { m = i; draw() }; $('models').append(b) })
+$('t').oninput = draw
+cv.onpointermove = cv.onpointerdown = (e) => {
+  const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; let best = -1, near = 18
+  d.sites.forEach(([la, lo], i) => { const q = Math.hypot(X(lo) - x, Y(la) - y); if (q < near) { near = q; best = i } })
+  if (best !== over) { over = best; map(); read() }
+}
+addEventListener('resize', map)
+document.fonts.ready.then(draw)
+</script>
+</body>
+</html>
