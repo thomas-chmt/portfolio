@@ -3,6 +3,7 @@ import { buildings, cars, planters, posts, solids, VOLCANO, type Building } from
 import { glow, HAZE, neonCity, neonEnvironment, NEON } from './neon'
 import { drawIcon, type Icon } from './icons'
 import { holograms } from './holograms'
+import { stackProps } from './stack'
 import { projectScreens } from './projects'
 import { harbor } from './harbor'
 import { park } from './park'
@@ -514,6 +515,8 @@ export function buildScene(renderer: THREE.WebGLRenderer) {
   const games = park()
   scene.add(games.group)
   let onGame: (what: 'dunk' | 'apple') => void = () => {}
+  const stack = stackProps()
+  scene.add(stack.group)
   const holos = holograms(), screens = projectScreens()
   scene.add(screens.group)
   scene.add(holos.group)
@@ -537,7 +540,7 @@ export function buildScene(renderer: THREE.WebGLRenderer) {
     setGame(f: (what: 'dunk' | 'apple') => void) { onGame = f },
     setBlast(f: (x: number, z: number) => void) { onBlast = f },
     tick(t: number, dt: number, bike: THREE.Vector3, eye: THREE.Vector3) {
-      eggs.tick(t); crazy.tick(t); works.tick(t); big.tick(t, dt, bike); port.tick(t, dt, bike); holos.tick(t); screens.tick(t); games.tick(t, dt, bike, onGame)
+      stack.tick(t, bike); eggs.tick(t); crazy.tick(t); works.tick(t); big.tick(t, dt, bike); port.tick(t, dt, bike); holos.tick(t); screens.tick(t); games.tick(t, dt, bike, onGame)
       // Il ne pleut pas sous un pont ni dans le tunnel.
       city.tick(t, ceilingHeight(eye.x, eye.z, eye.y) === Infinity)
     },

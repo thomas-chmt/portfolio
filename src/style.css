@@ -41,6 +41,11 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 .ranking i { width: 10px; height: 10px; border-radius: 50%; }
 .ranking b { margin-left: auto; font-weight: 600; }
 .ranking .me { color: var(--sun); }
+.invite { position: fixed; left: 50%; top: 22px; translate: -50% 0; display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 8px 16px; background: var(--panel); border-left: 3px solid var(--hot); clip-path: var(--cut); font: 600 16px/1.2 'Chakra Petch', sans-serif; color: var(--paper); text-align: left; }
+.race { position: fixed; left: 50%; top: 80px; translate: -50% 0; font: 700 30px/1.2 'Chakra Petch', sans-serif; white-space: pre; color: var(--sun); text-shadow: 0 1px 4px var(--ink); font-variant-numeric: tabular-nums; pointer-events: none; }
+.race[hidden], .race:not([hidden]) ~ .invite { display: none; }
+.invite[hidden] { display: none; }
+.invite .go { white-space: nowrap; text-decoration: underline; text-underline-offset: 4px; }
 .finds.pop { animation: found .9s cubic-bezier(.16, 1, .3, 1); }
 @keyframes found { 0%, 35% { color: var(--sun); scale: 1.45; } 100% { scale: 1; } }
 .finale { position: fixed; inset: 30% 24px auto; text-align: center; text-wrap: balance; font: clamp(26px, 4.6vw, 56px)/1.2 Bungee, sans-serif; color: var(--sun); text-shadow: 3px 0 0 var(--hot), -3px 0 0 #0b7d92, 0 3px 14px var(--ink); opacity: 0; pointer-events: none; }
@@ -91,6 +96,9 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 .touch:has(.card:not([hidden])) .ranking { display: none; }
 .touch:has(.ranking:not([hidden])) .place { left: 132px; padding: 0 20px 0 0; }
 .touch .finds { right: 20px; top: 18px; }
+.touch .race { top: 96px; font-size: 22px; }
+.touch .invite { top: 190px; width: max-content; max-width: calc(100vw - 32px); font-size: 15px; }
+.touch .invite kbd, .touch:has(.card:not([hidden])) .invite { display: none; }
 .touch .place { top: 132px; font-size: 22px; padding: 0 20px; }
 .touch .trick { top: 24%; }
 .touch .card { bottom: auto; top: 104px; padding: 12px 18px; font-size: 15px; }

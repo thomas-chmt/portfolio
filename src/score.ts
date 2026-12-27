@@ -16,16 +16,22 @@ export class Score {
   /** Appelé quand un combo se termine proprement. */
   onBank: (total: number, record: boolean) => void = () => {}
 
-  add(points: number) {
-    this.combo++
-    this.pending += points
+  /** Ce qui a déjà été fait dans le combo : une figure répétée rapporte de moins en moins et ne monte plus le multiplicateur. */
+  private done = new Map<string, number>()
+
+  add(points: number, what: string) {
+    const n = this.done.get(what) ?? 0
+    this.done.set(what, n + 1)
+    if (!n) this.combo++
+    this.pending += Math.round(points / (n + 1) ** 2 / 10) * 10
     this.timer = WINDOW
   }
 
-  land({ air, flip, spin }: Landing) {
+  land({ air, flip, spin, flat }: Landing) {
+    if (flat) return 0 // sauter sur place en tournant ne rapporte rien
     const flips = Math.round(Math.abs(flip) / (Math.PI * 2)), halves = Math.round(Math.abs(spin) / Math.PI)
     const points = flips * 500 + halves * 150 + (flips || halves || air > 0.9 ? Math.round(air * 10) * 10 : 0)
-    if (points) this.add(points)
+    if (points) this.add(points, `${flips} ${halves}`)
     return points
   }
 
@@ -44,8 +50,10 @@ export class Score {
     this.reset()
     this.onBank(total, record)
   }
+  /** Points gagnés d'un coup, hors combo (une course). */
+  award(points: number) { save('tricks', (this.tricks += points)) }
   /** Le total montré aux autres riders : figures et trouvailles. */
   total(finds: number, all: number) { return this.tricks + finds * FIND + (finds >= all ? ALL_FINDS : 0) }
-  reset() { this.combo = this.pending = this.timer = 0 }
+  reset() { this.done.clear(); this.combo = this.pending = this.timer = 0 }
   get progress() { return Math.max(0, this.timer / WINDOW) }
 }

@@ -4,7 +4,7 @@ import { NEON } from './neon'
 
 type P3 = [number, number, number]
 /** Matière commune : contour lumineux, lignes de balayage, motif. `bend` déforme `p` (repos : `q`) dans le vertex shader. */
-function holo(a: number, b: number, bend: string, pattern: string, power = 1) {
+export function holo(a: number, b: number, bend: string, pattern: string, power = 1) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     uniforms: { t: { value: 0 }, a: { value: new THREE.Color(a) }, b: { value: new THREE.Color(b) } },

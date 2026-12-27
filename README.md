@@ -33,7 +33,10 @@ npm run build
 - `src/bike/ragdoll.ts` : les chutes.
 - `src/score.ts` : les figures, le combo et le total de points montré en ligne.
 - `src/online.ts` et `src/riders.ts` : les autres visiteurs connectés (échanges, puis affichage) et le classement.
-- `server/` : le relais des positions (Cloudflare Worker). Il ne garde rien.
+- `server/` : le relais (Cloudflare Worker). Il passe les positions entre visiteurs (`src/index.ts`) et met les joueurs face à face (`src/table.ts`). Il ne garde rien.
+- `src/world/stack.ts` : les clins d'oeil aux outils utilisés (Google Cloud, Firebase, Vue, Android, Python, MySQL, Java, Node, FastAPI, Tailwind), sans texte.
+- `src/world/regatta.ts` : la course du catamaran (portes, chrono, points). Le tracé est la liste `COURSE`.
+- `public/games/versus.js` : le mode en ligne de Puissance 4 et SUS Ball. Pour SUS Ball, chaque écran calcule toute la partie et n'envoie que ses touches : rien d'aléatoire dans `step()` en ligne.
 
 La physique et le rendu utilisent la même fonction de hauteur (`groundHeight`) : ajouter un module dans `layout.ts` suffit pour le voir et rouler dessus.
 

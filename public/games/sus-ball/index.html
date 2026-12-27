@@ -13,6 +13,7 @@
   .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
   p { max-width: 52ch; }
   #mute { position: absolute; top: 8px; left: 8px; min-height: 32px; padding: 0 10px; font-size: 14px; color: var(--paper); background: rgb(8 10 20 / .7); }
+  #you { position: absolute; left: 50%; bottom: 8px; translate: -50%; padding: 4px 14px; white-space: nowrap; background: rgb(8 10 20 / .8); }
   .touch #mute { top: -52px; min-height: 44px; }
   #pads { display: none; width: 100vw; padding: 0 12px; justify-content: space-between; }
   #pads button { min-width: 64px; min-height: 64px; padding: 0 12px; touch-action: none; }
@@ -25,19 +26,21 @@
   <canvas id="c" width="1400" height="800"></canvas>
   <div id="menu">
     <h1 id="title">SUS Ball</h1>
-    <p>First to 5. Jump, then shoot. Bump into your rival and press shoot to steal the ball.</p>
+    <p id="hint">First to 5. Jump, then shoot. Bump into your rival and press shoot to steal the ball.</p>
     <p class="keys">Blue: <span id="k1">W A S D</span> &nbsp; Red: arrows &nbsp; (S or down to shoot)</p>
-    <div class="row"><button id="one">1 player</button><button id="two">2 players</button></div>
+    <div class="row"><button id="one">1 player</button><button id="two">2 players</button><button id="net" hidden>Play online</button><button id="quit" hidden>Leave</button></div>
   </div>
+  <p id="you" role="status" hidden></p>
   <button id="mute">Sound on</button>
 </div>
 <div id="pads">
   <span><button data-k="left" aria-label="Left">&larr;</button> <button data-k="right" aria-label="Right">&rarr;</button></span>
   <span><button data-k="grab">Shoot</button> <button data-k="up">Jump</button></span>
 </div>
+<script src="../versus.js"></script>
 <script>
 // Port of main.py from github.com/thomas-chmt/SUS-Basket: same court, same numbers, same bounces.
-// Added here: a computer rival, so it can be played alone.
+// Added here: a computer rival, so it can be played alone, and online matches.
 const g = c.getContext('2d')
 const img = (src) => { const i = new Image(); i.src = src; return i }
 const court = img('court.jpg'), ballImg = img('ball.png')
@@ -46,7 +49,7 @@ const hit = (a, b) => a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + 
 const RIMS = [[200, 295, 10, 10], [1190, 295, 10, 10]], LEFT = [120, 320, 30, 10], RIGHT = [1260, 320, 30, 10]
 const player = (x) => ({ x, y: 400, home: x, frame: 0, jumping: false, jump: -12, has: false, points: 0, keys: {}, rect: null })
 let p1 = player(300), p2 = player(1000), ball = { h: 700, v: 200, vh: 0, vv: 0 }
-let running = false, solo = true, pause = 0, bot = {}
+let running = false, solo = true, pause = 0, bot = {}, winner = 0
 const held = {}
 
 // The original sounds, played where main.py played them.
@@ -74,10 +77,14 @@ function reset() {
 function goal(p) {
   p.points++
   if (p.points >= 5) {
-    running = false; draw()
-    title.textContent = solo ? (p === p1 ? 'You win!' : 'The computer wins!') : `Player ${p === p1 ? 'one' : 'two'} wins!`
-    menu.hidden = false; theme.pause(); play('victoire')
-  } else { pause = 60; play('goal') }
+    winner = p === p1 ? 1 : 2
+    if (!side) finish(solo ? (p === p1 ? 'You win!' : 'The computer wins!') : `Player ${p === p1 ? 'one' : 'two'} wins!`)
+  } else { pause = 60; effect('goal') }
+}
+function finish(text) {
+  running = false; draw()
+  title.textContent = text
+  menu.hidden = false; theme.pause(); play('victoire')
 }
 function think() {
   const k = (p2.keys = {})
@@ -130,17 +137,21 @@ function shoot(p, side) {
 }
 function steal(from, by) {
   if (!from.has || !by.keys.grab) return
-  from.has = false; ball.v -= 200; ball.vv -= 10; play('kill')
+  from.has = false; ball.v -= 200; ball.vv -= 10; effect('kill')
 }
-function step() {
+/** `k1`, `k2`: the keys of an online match. Nothing random in here then: both sides must compute the same thing. */
+function step(k1, k2) {
+  if (winner) return
   if (pause) { if (!--pause) reset(); return }
   for (const p of [p1, p2]) p.rect = [p.x + 20, p.y + 20, 60, 160]
   ball.rect = [ball.h - 30, ball.v - 16, 60, 60]
+  if (k1) { p1.keys = k1; p2.keys = k2 } else {
   p1.keys = { up: held.KeyW, grab: held.KeyS, left: held.KeyA, right: held.KeyD }
   const arrows = { up: held.ArrowUp, grab: held.ArrowDown, left: held.ArrowLeft, right: held.ArrowRight }
   if (solo) { for (const k in arrows) p1.keys[k] ||= arrows[k]; think() } else p2.keys = arrows
+  }
   bounce()
-  if (pause || !running) return
+  if (pause || winner) return
   move(p1); move(p2); shoot(p1, 1); shoot(p2, -1)
   if (hit(p1.rect, p2.rect)) { if (p2.has && p1.keys.grab) steal(p2, p1); else steal(p1, p2) }
 }
@@ -153,11 +164,101 @@ function draw() {
   g.font = '30px Bungee, sans-serif'; g.fillText('SUS', 700, 47)
 }
 function start(one) {
-  solo = one; p1.points = p2.points = 0; pause = 0; reset()
+  solo = one; p1.points = p2.points = winner = 0; pause = 0; reset()
   menu.hidden = true; running = true; sounds.victoire.pause(); theme.currentTime = 0; play('theme'); document.activeElement?.blur()
 }
 one.onclick = () => start(true)
 two.onclick = () => start(false)
+
+// ---- Online -----------------------------------------------------------------
+// Each side runs the whole game and only sends its keys. We never wait for the rival: we guess that
+// their keys have not changed and, when they had, we go back to that moment and replay up to now.
+const DELAY = 2, AHEAD = 45
+let side = 0, now = 0, mine = [], theirs = [], known = -1, sentTo = -1, sentAt = 0, saves = [], again = [false, false], heard = {}, lead = 0, rivalLead = 0, silent = 0, clock = 0
+const keysOf = (m) => ({ up: !!(m & 1), grab: !!(m & 2), left: !!(m & 4), right: !!(m & 8) })
+const copy = (p) => ({ x: p.x, y: p.y, frame: p.frame, jumping: p.jumping, jump: p.jump, has: p.has, points: p.points })
+const snapshot = () => ({ a: copy(p1), b: copy(p2), ball: { h: ball.h, v: ball.v, vh: ball.vh, vv: ball.vv }, pause, winner })
+function restore(s) { Object.assign(p1, s.a); Object.assign(p2, s.b); Object.assign(ball, s.ball); pause = s.pause; winner = s.winner }
+/** A sound played once, even when its moment is replayed. */
+function effect(name) {
+  if (side) { if (Math.abs(now - (heard[name] ?? -99)) < 40) return; heard[name] = now }
+  play(name)
+}
+function pressed() {
+  const h = (a, b) => held[a] || held[b]
+  return (h('KeyW', 'ArrowUp') ? 1 : 0) | (h('KeyS', 'ArrowDown') ? 2 : 0) | (h('KeyA', 'ArrowLeft') ? 4 : 0) | (h('KeyD', 'ArrowRight') ? 8 : 0)
+}
+function frame() {
+  saves[now] = snapshot(); delete saves[now - 200]
+  const a = mine[now] ?? 0, b = theirs[now] ?? theirs[known] ?? 0
+  step(keysOf(side === 1 ? a : b), keysOf(side === 1 ? b : a))
+  now++
+}
+/** [2, first frame, our lead, keys, how many frames, keys, how many frames...] */
+function push(force) {
+  const to = now + DELAY - 1
+  if (to <= sentTo) return
+  let changed = false
+  for (let f = sentTo + 1; f <= to; f++) if (mine[f] !== (mine[f - 1] ?? 0)) changed = true
+  if (!force && !(changed && to - sentAt >= 3) && to - sentAt < 12) return
+  const list = [2, sentTo + 1, Math.round(lead)]
+  for (let f = sentTo + 1; f <= to; f++) { const k = list.length - 2; if (list.length > 3 && list[k] === mine[f]) list[k + 1]++; else list.push(mine[f], 1) }
+  versus.send(list); sentTo = sentAt = to
+}
+function receive([, from, ahead, ...runs]) {
+  if (from !== known + 1) return
+  let f = from, wrong = -1
+  for (let i = 0; i + 1 < runs.length; i += 2) for (let n = 0; n < Math.min(runs[i + 1], 200); n++, f++) {
+    const guess = theirs[from - 1] ?? 0
+    if (f < now && wrong < 0 && runs[i] !== guess) wrong = f
+    theirs[f] = runs[i]
+  }
+  known = f - 1; silent = 0
+  lead = lead * 0.8 + (now + DELAY - 1 - known) * 0.2; rivalLead = ahead
+  if (wrong >= 0 && saves[wrong]) { const to = now; restore(saves[wrong]); now = wrong; while (now < to) frame() }
+}
+function online() {
+  // The one who runs ahead lets the other catch up
+  if (now - known > AHEAD) { if (++silent > 600) leave('Your rival is not answering.'); return }
+  if (++clock % 20 === 0 && lead - rivalLead > 2) return
+  mine[now + DELAY] = pressed()
+  frame(); push(false)
+  // The match is over once the rival's keys for that moment are known: no guess left in the score
+  const sure = saves[Math.min(known, now - 1)]
+  if (sure?.winner) {
+    push(true); winner = sure.winner; finish(winner === side ? 'You win!' : 'Your rival wins!'); buttons('Rematch')
+    if (again[1]) hint.textContent = 'Your rival wants a rematch.'
+  }
+}
+function kickoff() {
+  now = 0; mine = Array(DELAY).fill(0); theirs = Array(DELAY).fill(0); known = DELAY - 1; sentTo = sentAt = DELAY - 1
+  saves = []; heard = {}; lead = rivalLead = silent = clock = 0; again = [false, false]
+  start(false); you.hidden = false
+  you.textContent = side === 1 ? 'You are blue. Score on the right.' : 'You are red. Score on the left.'
+  setTimeout(() => { you.hidden = true }, 4000)
+}
+function buttons(text) { net.textContent = text; net.disabled = false; one.hidden = two.hidden = text !== 'Play online'; quit.hidden = text !== 'Rematch' }
+function leave(why) { versus.stop(); side = 0; running = false; you.hidden = true; buttons('Play online'); title.textContent = 'SUS Ball'; hint.textContent = why; menu.hidden = false; theme.pause() }
+function search() {
+  running = false; menu.hidden = false; title.textContent = 'SUS Ball'; hint.textContent = 'Connecting...'; buttons('Cancel')
+  versus.join({
+    wait() { hint.textContent = 'Waiting for a rival. Riders on the map can see your invitation.' },
+    start(n) { side = n; kickoff() },
+    message(m) {
+      if (m[0] === 2 && side) receive(m)
+      if (m[0] === 3) { again[1] = true; if (!running) hint.textContent = 'Your rival wants a rematch.'; if (again[0]) kickoff() }
+    },
+    end: leave,
+  })
+}
+net.hidden = !versus.ready
+net.onclick = () => {
+  if (net.textContent === 'Rematch') { again[0] = true; versus.send([3]); net.disabled = true; hint.textContent = 'Waiting for your rival...'; if (again[1]) kickoff() }
+  else if (versus.on) leave(rules)
+  else search()
+}
+const rules = hint.textContent
+quit.onclick = () => leave(rules)
 const USED = /^(Key[WASD]|Arrow\w+)$/
 addEventListener('keydown', (e) => { if (USED.test(e.code)) { held[e.code] = true; e.preventDefault() } })
 addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat) setMuted(!muted) })
@@ -179,9 +280,10 @@ for (const b of document.querySelectorAll('[data-k]')) {
 let last = performance.now(), acc = 0
 requestAnimationFrame(function loop(now) {
   acc = Math.min(acc + now - last, 100); last = now
-  while (acc >= 1000 / 60) { acc -= 1000 / 60; if (running) step() }
+  while (acc >= 1000 / 60) { acc -= 1000 / 60; if (running) side ? online() : step() }
   draw(); requestAnimationFrame(loop)
 })
+if (versus.asked) search()
 </script>
 </body>
 </html>

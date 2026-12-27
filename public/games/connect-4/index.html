@@ -17,6 +17,7 @@
   i.win { box-shadow: 0 0 0 4px #fff; }
   @keyframes drop { from { transform: translateY(calc(var(--cell) * -1 * (var(--r) + 1))); } }
   @media (prefers-reduced-motion: reduce) { i.new { animation: none; } }
+  .row button:disabled { opacity: .4; cursor: default; background: #131a30; color: var(--paper); }
   .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 </style>
 </head>
@@ -24,14 +25,17 @@
 <p id="msg" role="status"></p>
 <div id="board"></div>
 <div class="row">
-  <button id="me">I start</button><button id="ai">Computer starts</button><button id="two">2 players</button>
+  <button id="me">I start</button><button id="ai">Computer starts</button><button id="two">2 players</button><button id="net" hidden>Play online</button>
 </div>
+<script src="../versus.js"></script>
 <script>
 // The rules and the AI are a line-by-line port of game.py and ai.py from github.com/thomas-chmt/Connect-4.
 // Depth 3 is the one saved in ai_saves/genetic_trained_d3_gen10.json.
 const ROWS = 6, COLS = 7, DEPTH = 3
 const boardEl = document.getElementById('board'), msg = document.getElementById('msg')
 let board, turn, over, vsAI = true, last, game = 0
+// Online: 0 = off, else which player we are. `first` starts, then it changes at each rematch.
+let seat = 0, first = 1, again = [false, false], slow
 
 const lines = []
 for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [-1, 1]]) {
@@ -78,7 +82,10 @@ for (let c = 0; c < COLS; c++) {
   const b = document.createElement('button')
   b.setAttribute('aria-label', `Column ${c + 1}`)
   for (let r = 0; r < ROWS; r++) { const i = document.createElement('i'); i.style.setProperty('--r', r); b.append(i) }
-  b.onclick = () => { if (!over && !(vsAI && turn === 2)) play(c) }
+  b.onclick = () => { if (over || (vsAI && turn === 2) || (seat && turn !== seat) || openRow(board, c) === undefined) return
+    if (seat) versus.send([1, c])
+    play(c)
+  }
   boardEl.append(b)
 }
 function draw(win) {
@@ -86,8 +93,11 @@ function draw(win) {
     const i = boardEl.children[c].children[r], v = board[r][c]
     i.className = (v ? 'p' + v : '') + (last && last[0] === r && last[1] === c ? ' new' : '') + (win && win.some(([y, x]) => y === r && x === c) ? ' win' : '')
   }
-  for (const b of boardEl.children) b.disabled = !!over
-  if (!over) msg.textContent = vsAI ? (turn === 1 ? 'Your turn: pick a column' : 'The computer is thinking...') : `Player ${turn} (${turn === 1 ? 'red' : 'yellow'})`
+  for (const b of boardEl.children) b.disabled = !!over || (!!seat && turn !== seat)
+  clearTimeout(slow)
+  if (!over && seat && turn !== seat) slow = setTimeout(() => { msg.textContent = 'Your rival is taking a while. You can keep waiting, or leave.' }, 30000)
+  if (!over && seat) msg.textContent = `${turn === seat ? 'Your turn' : "Your rival's turn"}. You are ${seat === 1 ? 'red' : 'yellow'}.`
+  else if (!over) msg.textContent = vsAI ? (turn === 1 ? 'Your turn: pick a column' : 'The computer is thinking...') : `Player ${turn} (${turn === 1 ? 'red' : 'yellow'})`
 }
 function play(c) {
   const r = openRow(board, c)
@@ -96,9 +106,10 @@ function play(c) {
   const win = winning(board, turn)
   if (win || !valid(board).length) {
     over = true
-    msg.textContent = !win ? 'Draw!' : vsAI ? (turn === 1 ? 'You win!' : 'The computer wins!') : `Player ${turn} wins!`
+    msg.textContent = !win ? 'Draw!' : seat ? (turn === seat ? 'You win!' : 'Your rival wins!') : vsAI ? (turn === 1 ? 'You win!' : 'The computer wins!') : `Player ${turn} wins!`
   } else turn = 3 - turn
   draw(win)
+  if (over && seat) { net.textContent = 'Rematch'; net.disabled = false }
   if (!over && vsAI && turn === 2) think()
 }
 function think() { const g = game; setTimeout(() => { if (g === game) play(minimax(board, DEPTH, -Infinity, Infinity, true)[0]) }, 500) }
@@ -108,11 +119,36 @@ function start(ai, first) {
   draw()
   if (ai && first === 2) think()
 }
+// Online
+const local = [me, ai, two]
+function offline() { seat = 0; net.textContent = 'Play online'; net.disabled = false; for (const b of local) b.disabled = false }
+function deal() { again = [false, false]; net.textContent = 'Leave'; net.disabled = false; start(false, first) }
+function rematch() { if (again[0] && again[1]) { first = 3 - first; deal() } }
+function search() {
+  game++; over = true; draw(); seat = 0
+  for (const b of local) b.disabled = true
+  net.textContent = 'Cancel'; msg.textContent = 'Connecting...'
+  versus.join({
+    wait() { msg.textContent = 'Waiting for a rival. Riders on the map can see your invitation.' },
+    start(side) { seat = side; first = 1; deal() },
+    message([kind, c]) {
+      if (kind === 1 && !over && turn !== seat && c >= 0 && c < COLS && openRow(board, c) !== undefined) play(c)
+      if (kind === 3 && over) { again[1] = true; if (!again[0]) msg.textContent += ' Your rival wants a rematch.'; rematch() }
+    },
+    end(why) { offline(); over = true; draw(); msg.textContent = why },
+  })
+}
+net.hidden = !versus.ready
+net.onclick = () => {
+  if (net.textContent === 'Rematch') { versus.send([3]); again[0] = true; net.disabled = true; msg.textContent = 'Waiting for your rival...'; rematch() }
+  else if (versus.on) { versus.stop(); offline(); start(true, 1) } else search()
+}
 me.onclick = () => start(true, 1)
 ai.onclick = () => start(true, 2)
 two.onclick = () => start(false, 1)
 addEventListener('keydown', (e) => { const n = /^(?:Digit|Numpad)([1-7])$/.exec(e.code); if (n) boardEl.children[n[1] - 1].click() })
 start(true, 1)
+if (versus.asked) search()
 </script>
 </body>
 </html>

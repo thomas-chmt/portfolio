@@ -36,7 +36,8 @@ export const TUNING = {
 const WHEEL = 0.58
 export const CRASH_TIME = 3
 
-export interface Landing { air: number; flip: number; spin: number }
+/** `flat` : simple saut sur place, sans tremplin ni dénivelé. */
+export interface Landing { air: number; flip: number; spin: number; flat: boolean }
 
 export class BikePhysics {
   x = 0; y = 0; z = 0
@@ -73,6 +74,8 @@ export class BikePhysics {
   private boosting = false
 
   private spinVel = 0
+  /** Hauteur de départ d'un saut à plat ; -Infinity si le relief ou un tremplin a aidé. */
+  private hopFrom = -Infinity
   private flipVel = 0
   private spin = 0
   private flip = 0
@@ -179,7 +182,9 @@ export class BikePhysics {
     } else if (this.hopHeld) {
       this.hopHeld = false
       if (canHop) {
+        const flat = this.vy < 1.5
         this.takeOff(Math.max(0, this.vy) + TUNING.hopMin + TUNING.hopCharge * this.preload)
+        if (flat) this.hopFrom = this.y
         this.onEvent('hop')
       }
       this.preload = 0
@@ -199,6 +204,7 @@ export class BikePhysics {
       this.flipArmed = { forward: false, back: false }
     }
     this.vy = vy
+    this.hopFrom = -Infinity
     this.grounded = false
   }
 
@@ -521,8 +527,9 @@ export class BikePhysics {
     this.grounded = true
     this.clearance = 0
     this.compress = clamp(Math.max(this.compress, impact / 11), 0, 1)
-    if (real) this.onLand({ air: this.airTime, flip: this.flip, spin: this.spin })
+    if (real) this.onLand({ air: this.airTime, flip: this.flip, spin: this.spin, flat: this.airTime < 1.1 && ground > this.hopFrom - 1.2 && this.hopFrom > -Infinity })
     this.airTime = 0
+    this.hopFrom = -Infinity
   }
 
   private stepCrashed(dt: number, input: Input) {

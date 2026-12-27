@@ -67,6 +67,8 @@ export class BikeModel {
   dying = -1
   private carTime = 0
   private crankAngle = 0
+  private beam = new THREE.SpotLight(0xd4ecff, 34, 32, 0.5, 0.7, 1.7)
+  private under = new THREE.PointLight(NEON.cyan, 2.2, 5, 1.8)
   private crouch = 0
   private pivot = 0
 
@@ -137,9 +139,9 @@ export class BikeModel {
     }
     bar(0.09, 0.06, 0.05, glowMat(0xe8f6ff, 3), 0, 0.95, 0.1, this.fork)
     this.tail = bar(0.1, 0.04, 0.03, glowMat(0xff1c30, 5), 0, 0.86, -0.4, this.body)
-    const beam = new THREE.SpotLight(0xd4ecff, 34, 32, 0.5, 0.7, 1.7)
+    const beam = this.beam
     beam.position.set(0, 1, 0.5); beam.target.position.set(0, -0.6, 9)
-    const under = new THREE.PointLight(NEON.cyan, 2.2, 5, 1.8)
+    const under = this.under
     under.position.set(0, 0.45, 0)
     if (!guest) this.body.add(beam, beam.target, under)
 
@@ -257,6 +259,7 @@ export class BikeModel {
 
   private endFall() {
     this.fall = null
+    for (const l of this.legs) l.shoe.quaternion.identity() // les chaussures gardaient l'angle de la chute
     this.body.add(this.rider)
     this.pivot = this.crouch = 0
   }
@@ -371,8 +374,36 @@ export class BikeModel {
   /** Cache le vélo et le rider quand une autre forme les remplace. */
   private dress() {
     const plain = !this.car.active, sail = this.boat.group.visible
+    this.under.position.y = sail ? -0.25 : 0.45 // sous le pont, sinon elle éblouit les jambes
+    this.beam.position.z = sail ? 2.8 : 0.5 // devant le mât, sinon il devient tout blanc
     this.torso.visible = this.head.visible = !this.muncher.group.visible
     for (const o of this.body.children) if (o !== this.car.group && o !== this.muncher.group && o !== this.boat.group && !(o as THREE.Light).isLight) o.visible = plain && (!sail || o === this.rider)
+  }
+
+  /** À bord du catamaran : assis sur le pont du côté opposé à la voile, ou dessous quand elle est droite. */
+  private sit(p: BikePhysics, c: number, dt: number) {
+    const k = this.boat.sit(dt), yaw = -k * 0.85, base = V(k * 0.9, 0, -0.72)
+    /** Du repère du pilote à celui du bateau. */
+    const at = (x: number, y: number, z: number) => V(x, y, z).applyAxisAngle(UP, yaw).add(base)
+    // Il se penche vers l'extérieur pour faire contrepoids
+    const out = Math.abs(k) * 0.16, hip = at(0, 0.66, 0), chest = at(0, 1.1 - c * 0.05, 0.05 - out + c * 0.1)
+    stretch(this.torso, hip, chest)
+    this.head.position.copy(at(0, 1.33 - c * 0.05, 0.1 - out * 1.2 + c * 0.1))
+    this.head.rotation.set(0.02, p.steer * 0.3, 0)
+    for (const l of this.legs) {
+      const h = at(l.side * 0.1, 0.64, 0.05), ankle = at(l.side * 0.16, 0.47, 0.56)
+      const knee = joint(h, ankle, 0.43, 0.42, V(l.side * 0.15, 1, 0.2).applyAxisAngle(UP, yaw))
+      stretch(l.thigh, knee, h); stretch(l.shin, ankle, knee)
+      l.shoe.position.copy(at(l.side * 0.16, 0.4, 0.62)); l.shoe.rotation.set(0, yaw, 0)
+    }
+    // Une main sur la barre, l'autre sur l'écoute ; elles échangent quand il change de bord
+    const helm = at(-k * 0.24, 0.86, 0.3), sheet = at(k * 0.2, 1, 0.4)
+    this.boat.hold(helm, sheet)
+    for (const a of this.arms) {
+      const hand = sheet.clone().lerp(helm, (1 - a.side * k) / 2), shoulder = at(a.side * 0.18, 1.07 - c * 0.05, 0.05 - out + c * 0.1)
+      const elbow = joint(shoulder, hand, 0.29, 0.28, V(a.side * 0.8, -0.6, -0.2).applyAxisAngle(UP, yaw))
+      stretch(a.upper, elbow, shoulder); stretch(a.lower, hand, elbow)
+    }
   }
 
   private pose(p: BikePhysics, pos: THREE.Vector3, pedalling: boolean, dt: number) {
@@ -406,6 +437,8 @@ export class BikeModel {
 
     this.crouch = damp(this.crouch, Math.min(1, p.preload * 0.9 + p.compress * 0.8 + (airborne ? 0.55 : 0)), 16, dt)
     const c = this.crouch
+    if (this.boat.group.visible) return this.sit(p, c, dt)
+    if (this.legs[0].shoe.rotation.y) for (const l of this.legs) l.shoe.rotation.set(0, 0, 0)
     const bob = pedalling && p.grounded ? Math.sin(this.crankAngle * 2) * 0.018 : 0
     const hip = V(0, 1.1 - c * 0.13 + bob, -0.3 - c * 0.16)
     const chest = V(0, 1.47 - c * 0.24 + bob, 0.06 - c * 0.03)

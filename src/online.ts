@@ -2,11 +2,15 @@ import type { BikePhysics } from './bike/physics'
 
 /** Adresse du relais (dossier `server/`). Vide : le jeu reste solo. */
 const URL_ = (import.meta.env.VITE_LIVE_URL as string | undefined) ?? (import.meta.env.DEV ? 'ws://localhost:8787' : '')
+// Les jeux à deux, dans leur cadre, lisent l'adresse ici (public/games/versus.js)
+Object.assign(window, { liveUrl: URL_ })
 const EVERY = 100, ALIVE = 20_000, ROOMS = 10
 /** Un onglet caché plus longtemps que ça quitte la map. */
 const AWAY = 45_000
 
 export const FLAG = { grounded: 1, boat: 2, munching: 4, crashed: 8, loop: 16, pedalling: 32, sliding: 64 }
+/** Un rider attend un adversaire à ce jeu (dossier de public/games). */
+export const WAITING: Record<string, number> = { 'connect-4': 128, 'sus-ball': 256 }
 /** x, y, z, cap, tangage, roulis, vitesse, guidon, drapeaux, points. */
 export type State = number[]
 /** Une ligne du classement ; `color` est celle que voient les autres. */
@@ -27,6 +31,7 @@ export class Online {
   private away = 0
   private count = 0
   private color = 0
+  private waiting = 0
 
   start() {
     if (!URL_) return
@@ -94,6 +99,26 @@ export class Online {
     if (r.track.length > 12) r.track.shift()
   }
 
+  /** Annonce aux autres qu'on attend un adversaire ; tout de suite, car la map est en pause pendant un jeu. */
+  waitFor(game: string | null) {
+    const flag = WAITING[game ?? ''] ?? 0
+    if (flag === this.waiting) return
+    this.waiting = flag
+    if (!this.last) return
+    const s: State = JSON.parse(this.last)
+    s[8] = (s[8] & 127) | flag
+    this.last = JSON.stringify(s)
+    this.push()
+  }
+  /** Le jeu auquel un autre rider attend quelqu'un. */
+  invite() {
+    for (const { track } of this.riders.values()) {
+      const f = track[track.length - 1].s[8]
+      for (const game in WAITING) if (f & WAITING[game]) return game
+    }
+    return null
+  }
+
   /** Les cinq premiers, puis soi-même si on est plus loin. Vide quand on est seul. */
   ranking(points: number): Rank[] {
     if (!this.riders.size) return []
@@ -108,7 +133,7 @@ export class Online {
     if (!this.me || this.ws?.readyState !== 1 || now - this.sent < EVERY) return
     const F = FLAG, r = (v: number) => Math.round(v * 100) / 100
     const flags = (p.grounded ? F.grounded : 0) | (p.boat ? F.boat : 0) | (munching ? F.munching : 0) | (p.crashed > 0 ? F.crashed : 0)
-      | (p.loop >= 0 ? F.loop : 0) | (pedalling ? F.pedalling : 0) | (p.sliding > 0 ? F.sliding : 0)
+      | (p.loop >= 0 ? F.loop : 0) | (pedalling ? F.pedalling : 0) | (p.sliding > 0 ? F.sliding : 0) | this.waiting
     const speed = p.grounded ? p.speed : Math.hypot(p.vx, p.vz)
     const text = JSON.stringify([r(p.x), r(p.y), r(p.z), r(p.yaw), r(p.pitch), r(p.lean), r(speed), r(p.steer), flags, points])
     if (text === this.last) return

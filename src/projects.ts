@@ -55,7 +55,7 @@ export const projects: Project[] = [
   },
   { name: 'SUS Ball', tag: 'One-on-one space basketball', text: 'Basketball in space, made in Python by a team of six. Play the computer or a friend.', accent: '#ff4a4a', play: { page: 'sus-ball', label: 'Play' }, links: [repo('SUS-Basket')], images: [[red, -0.55, 0.25, 1.1], [blue, 0.55, 0.25, 1.1], [ball, 0, -0.6, 0.6]] },
   {
-    name: 'Snake', tag: 'School project, 2020', text: "A 2020 school project in Tkinter (the worst possible library for a game, but young Thomas didn't know better).", accent: '#6dffb0', play: { page: 'snake', label: 'Play' },
+    name: 'Snake', tag: 'Personal project, 2020', text: "A 2020 personal project in Tkinter (the worst possible library for a game, but young Thomas didn't know better).", accent: '#6dffb0', play: { page: 'snake', label: 'Play' },
     draw(c) { c.strokeStyle = '#6dffb0'; c.lineWidth = 0.26; c.lineJoin = 'round'; c.beginPath(); c.moveTo(-0.7, 0.5); c.lineTo(-0.7, -0.4); c.lineTo(0, -0.4); c.lineTo(0, 0.4); c.lineTo(0.6, 0.4); c.stroke(); c.fillStyle = '#ff2e74'; c.fillRect(0.5, -0.5, 0.26, 0.26) },
   },
   { name: 'Flappy header', tag: 'A game in a page header', text: 'Flappy Bird, stuck in the header of a web page. Click or press Space to fly.', accent: '#f4e52e', play: { page: 'flappy', label: 'Play', h: 390 }, links: [repo('flappy-bird')], images: [[flappy, 0, 0, 1.8]] },

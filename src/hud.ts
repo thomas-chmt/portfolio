@@ -1,6 +1,6 @@
 import type { Landing } from './bike/physics'
 import { openGame } from './arcade'
-import type { Project } from './projects'
+import { projects, type Project } from './projects'
 import type { Score } from './score'
 import type { Rank } from './online'
 import { PAINT } from './riders'
@@ -36,6 +36,27 @@ export const showFinale = (text: string) => pop($('finale'), text)
 export const popFinds = (n: number, total: number) => pop(findsEl, `${n}/${total}`)
 /** Combien de riders sont sur la map, soi compris ; rien quand on est seul. */
 export function setOnline(n: number) { const el = $('online'); el.hidden = n < 2; el.textContent = `${n} riders online` }
+const raceEl = $('race')
+/** Le chrono de la course du catamaran ; `gate` à -1 : pas de course. */
+export function setRace(time: number, gate: number, total: number) {
+  raceEl.hidden = gate < 0
+  if (gate >= 0) raceEl.textContent = `${time.toFixed(1)} s   ${gate || total}/${total}`
+}
+const inviteEl = $('invite')
+let invited: string | null = null
+/** Un autre rider attend un adversaire : un bouton (ou J) pour le rejoindre. */
+export function setInvite(game: string | null) {
+  if (game === invited) return
+  invited = game
+  const p = projects.find((p) => p.play?.page === game)
+  inviteEl.hidden = !p
+  if (p) $('invite-game').textContent = p.name
+}
+export function acceptInvite() {
+  const p = projects.find((p) => p.play?.page === invited)
+  if (p) openGame(p, true)
+}
+inviteEl.addEventListener('click', acceptInvite)
 let ranked = ''
 /** Le classement des riders connectés : une pastille de leur couleur et leurs points. */
 export function setRanking(list: Rank[]) {

@@ -4,6 +4,6 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-09-01",
   "vars": { "ORIGINS": "https://thomas-chmt.github.io" },
-  "durable_objects": { "bindings": [{ "name": "MAPS", "class_name": "MapRoom" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MapRoom"] }]
+  "durable_objects": { "bindings": [{ "name": "MAPS", "class_name": "MapRoom" }, { "name": "TABLES", "class_name": "GameTable" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MapRoom", "GameTable"] }]
 }

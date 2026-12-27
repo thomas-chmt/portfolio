@@ -1,13 +1,26 @@
 import * as THREE from 'three'
-import { damp } from '../world/math'
+import { damp, smoothstep } from '../world/math'
 import { glow, glowMat, NEON, tubes, type Line, type P3 } from '../world/neon'
 import { canvasTexture } from '../world/texture'
 import { mergeStatic } from '../world/merge'
 
-/** Le catamaran : ce que devient le vélo quand il tombe à l'eau. Le pilote reste assis à sa place. */
+const STERN = new THREE.Vector3(0, 0.52, -1.5), BOOM = new THREE.Vector3(), DIR = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
+/** Étire un cylindre de longueur 1 entre deux points. */
+function span(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) {
+  const l = DIR.subVectors(b, a).length()
+  m.position.copy(a).addScaledVector(DIR, 0.5); m.scale.y = l
+  m.quaternion.setFromUnitVectors(UP, DIR.divideScalar(l || 1))
+}
+
+/** Le catamaran : ce que devient le vélo quand il tombe à l'eau. Le pilote s'assied du côté opposé à la voile (BikeModel.sit). */
 export class Catamaran {
   readonly group = new THREE.Group()
   private rig = new THREE.Group()
+  private seat: THREE.Mesh
+  private tiller: THREE.Mesh
+  private sheet: THREE.Mesh
+  /** Bord où est assis le pilote : -1 à 1. */
+  private side = 0
   private wakes: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = []
   private time = 0
   private grow = 0
@@ -37,13 +50,14 @@ export class Catamaran {
     for (const z of [-1.5, 1.25]) add(new THREE.CylinderGeometry(0.07, 0.07, 2.5, 8).rotateZ(Math.PI / 2), steel, 0, 0.36, z)
     add(new THREE.BoxGeometry(2, 0.05, 2.7), dark, 0, 0.34, -0.12)
     for (let x = -0.8; x <= 0.81; x += 0.4) line([x, 0.375, -1.45], [x, 0.375, 1.2], NEON.violet, 0.018, 1.2)
-    add(new THREE.BoxGeometry(0.5, 0.55, 0.4), white, 0, 0.62, -0.36)
-    add(new THREE.CylinderGeometry(0.04, 0.05, 0.7, 8), steel, 0, 0.7, 0.36)
-    add(new THREE.CylinderGeometry(0.028, 0.028, 0.72, 8).rotateZ(Math.PI / 2), steel, 0, 1.05, 0.34)
+    // Le siège glisse d'un bord à l'autre avec le pilote ; la barre et l'écoute le suivent
+    this.seat = add(new THREE.BoxGeometry(0.52, 0.16, 0.5), white, 0, 0.45, -0.72, this.group)
+    this.tiller = add(new THREE.CylinderGeometry(0.028, 0.034, 1, 8), steel, 0, 0, 0, this.group)
+    this.sheet = add(new THREE.CylinderGeometry(0.012, 0.012, 1, 6), new THREE.MeshBasicMaterial({ color: glow(NEON.acid, 1.4) }), 0, 0, 0, this.group)
 
     // Mât et voiles : la grand-voile passe au-dessus du pilote
     add(new THREE.CylinderGeometry(0.045, 0.07, 6.9, 8), steel, 0, 3.75, 1.2)
-    line([0, 7.2, 1.2], [0, 0.5, 2.7], NEON.cyan, 0.015, 1); for (const s of [-1, 1]) line([0, 6.6, 1.2], [s * 1.15, 0.4, -0.9], NEON.cyan, 0.012, 0.8)
+    line([0, 7.2, 1.2], [0, 0.5, 2.7], NEON.cyan, 0.015, 1); for (const s of [-1, 1]) line([0, 6.6, 1.2], [s * 1.15, 0.4, 0.5], NEON.cyan, 0.012, 0.8)
     add(new THREE.CylinderGeometry(0.05, 0.05, 2.5, 8).rotateZ(Math.PI / 2), steel, 0, 0.5, 2.3)
     const cloth = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, opacity: 0.86, map: canvasTexture(256, 512, (c) => {
       const g = c.createLinearGradient(0, 0, 0, 512); g.addColorStop(0, '#ff2e74'); g.addColorStop(0.5, '#8a4dff'); g.addColorStop(1, '#19e0ff')
@@ -79,6 +93,20 @@ export class Catamaran {
     this.group.visible = false
   }
 
+  /** Fait glisser le siège à l'opposé de la voile (elle part vers -x quand son angle est positif). */
+  sit(dt: number) {
+    const a = this.rig.rotation.y, want = Math.sign(a) * smoothstep(0.08, 0.38, Math.abs(a))
+    this.side = damp(this.side, want, 5, dt)
+    this.seat.position.x = this.side * 0.9; this.seat.rotation.y = -this.side * 0.85
+    return this.side
+  }
+  /** La barre va du tableau arrière à une main, l'écoute de l'autre main à la bôme. */
+  hold(helm: THREE.Vector3, sheet: THREE.Vector3) {
+    const a = this.rig.rotation.y
+    span(this.tiller, STERN, helm)
+    span(this.sheet, sheet, BOOM.set(-Math.sin(a) * 1.9, 2.26, 1.2 - Math.cos(a) * 1.9))
+  }
+
   toggle(on: boolean) { this.group.visible = on; this.grow = 0 }
 
   /** Petit balancement sur les vagues, à ajouter à la pose du modèle. */
@@ -91,7 +119,7 @@ export class Catamaran {
     this.grow = Math.min(1, this.grow + dt * 2.4)
     const k = this.grow, s = 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2
     this.group.scale.set(1, Math.max(0.02, s), 1)
-    this.rig.rotation.y = damp(this.rig.rotation.y, steer * 0.5 + Math.sin(this.time * 0.8) * 0.06, 3, dt)
+    this.rig.rotation.y = damp(this.rig.rotation.y, steer * 0.7 + Math.sin(this.time * 0.8) * 0.04, 3, dt)
     for (const w of this.wakes) { w.visible = afloat; w.scale.z = 0.15 + Math.abs(speed) / 14; w.material.opacity = Math.min(0.75, Math.abs(speed) / 12) }
   }
 }

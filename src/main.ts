@@ -14,10 +14,12 @@ import { Portals } from './world/portals'
 import { GhostChase } from './world/chase'
 import { projectAt } from './world/projects'
 import { Discoveries, zones } from './world/zones'
-import { describe, setOnline, setRanking, onTalkClick, openCard, showTalk, talkCount, popFinds, setFinds, showCard, showFinale, showNote, setScore, setSpeed, showPlace, showTrick, toggleHelp } from './hud'
-import { inGame } from './arcade'
+import { describe, setOnline, setRanking, setInvite, acceptInvite, setRace, onTalkClick, openCard, showTalk, talkCount, popFinds, setFinds, showCard, showFinale, showNote, setScore, setSpeed, showPlace, showTrick, toggleHelp } from './hud'
+import { arcade, inGame } from './arcade'
 import { Online } from './online'
 import { Riders } from './riders'
+import { racePoints, Regatta } from './world/regatta'
+import { load, save } from './storage'
 import { input, listen } from './input'
 import { NeonRenderer } from './render'
 import { spawns } from './world/layout'
@@ -39,10 +41,11 @@ const chase = new ChaseCamera()
 world.scene.add(model.root, model.streak.mesh, model.car.fire)
 const ghost = new GhostChase()
 const portals = new Portals()
-const online = new Online(), riders = new Riders()
-world.scene.add(ghost.group, portals.group, riders.group)
+const online = new Online(), riders = new Riders(), regatta = new Regatta()
+world.scene.add(ghost.group, portals.group, riders.group, regatta.group)
 online.onCount = setOnline
 online.start()
+arcade.onWait = (game) => online.waitFor(game)
 model.onCar = (on) => { sound.timeJump(on); if (on) showTrick('88') }
 const view = new NeonRenderer(renderer, world.scene, chase.camera)
 
@@ -107,7 +110,7 @@ bike.onCrash = () => {
 }
 bike.onEvent = (e) => {
   if (e === 'loop') {
-    score.add(600)
+    score.add(600, 'loop')
     sound.trick(score.combo)
     showTrick('Loop!')
   } else {
@@ -128,7 +131,7 @@ ghost.onPhase = (p) => {
     chase.drama = 1
   }
   if (p === 'caught') {
-    score.add(800)
+    score.add(800, 'ghost')
     showTrick('+800')
     finds.unlock(zones.find((z) => z.id === 'ghost')!)
   }
@@ -136,14 +139,22 @@ ghost.onPhase = (p) => {
 world.setBlast((x, z) => {
   const d = Math.hypot(bike.x - x, bike.z - z)
   if (d < 45) sound.blast(1 - d / 60)
-  if (d < 3.8 && bike.launch(12)) { score.add(300); sound.trick(score.combo); showTrick('Blasted!') }
+  if (d < 3.8 && bike.launch(12)) { score.add(300, 'blast'); sound.trick(score.combo); showTrick('Blasted!') }
 })
 world.setGame((what) => {
-  score.add(what === 'dunk' ? 500 : 300)
+  score.add(what === 'dunk' ? 500 : 300, what)
   sound.trick(score.combo)
   showTrick(what === 'dunk' ? 'Slam dunk!' : 'Crunch!')
 })
 world.setRoar((who) => sound.roar(who))
+regatta.onGate = (n) => sound.trick(n)
+regatta.onFinish = (time) => {
+  const points = racePoints(time), best = load('race', 0), record = !best || time < best
+  score.award(points)
+  if (record) save('race', Math.round(time * 100) / 100)
+  sound.boost()
+  showPlace(`${record && best ? 'New best! ' : ''}${time.toFixed(1)} s: +${points.toLocaleString('en-US')}`)
+}
 score.onBank = (total, record) => { if (record) showPlace(`New record: ${total.toLocaleString('en-US')}`) }
 finds.onFind = () => {
   sound.found()
@@ -158,6 +169,7 @@ listen((code) => {
   if (code === 'KeyR') { bike.respawn(); sync() }
   if (code === 'KeyM') showPlace(sound.toggle() ? 'Sound off' : 'Sound on')
   if (code === 'KeyE') openCard()
+  if (code === 'KeyJ') acceptInvite()
   if (code === 'KeyC') chase.toggleView()
   if (code === 'KeyH') toggleHelp((helpOpen = !helpOpen))
 }, (on) => sound.pause(on))
@@ -202,9 +214,11 @@ function advance(real: number) {
   } else if (reopen > 0 || !iris.hidden) setIris(1 - (reopen = Math.max(0, reopen - dt)) / REOPEN)
   world.follow(pos)
   world.tick((time += dt), dt, pos, chase.camera.position)
+  regatta.update(bike.boat, bike.x, bike.z, time, dt)
+  setRace(regatta.time, regatta.next, regatta.total)
   const points = score.total(finds.count, zones.length)
   online.send(bike, model.munching, input.forward, points)
-  if ((rankLeft -= dt) <= 0) { rankLeft = 0.5; setRanking(online.ranking(points)) }
+  if ((rankLeft -= dt) <= 0) { rankLeft = 0.5; setRanking(online.ranking(points)); setInvite(online.invite()) }
   riders.update(online.riders, pos, time, dt)
   welcome(dt)
   score.update(dt, bike.grounded)
@@ -236,4 +250,4 @@ renderer.setAnimationLoop((now) => {
 goTo(0)
 
 // Accès de debug, absent du build de production.
-if (import.meta.env.DEV) Object.assign(window, { game: { online, riders, ghost, score, finds, sound, bike, model, chase, input, goTo, advance, renderer, world, render: () => view.render() } })
+if (import.meta.env.DEV) Object.assign(window, { game: { online, riders, regatta, ghost, score, finds, sound, bike, model, chase, input, goTo, advance, renderer, world, render: () => view.render() } })

@@ -1,6 +1,8 @@
 import { DurableObject } from 'cloudflare:workers'
+import type { GameTable } from './table'
+export { GameTable } from './table'
 
-interface Env { MAPS: DurableObjectNamespace<MapRoom>; ORIGINS: string }
+interface Env { MAPS: DurableObjectNamespace<MapRoom>; TABLES: DurableObjectNamespace<GameTable>; ORIGINS: string }
 
 /** Riders par copie de la map ; au-delà, le jeu essaie la suivante. */
 const MAX = 30
@@ -13,7 +15,7 @@ const RATE = 20
 const SILENT = 65_000
 const COLORS = 8
 /** Limites de chaque valeur : x, y, z, cap, tangage, roulis, vitesse, guidon, drapeaux, points. Voir src/online.ts. */
-const RANGE: [number, number][] = [[-130, 130], [-25, 120], [-200, 410], [-1e4, 1e4], [-1e4, 1e4], [-4, 4], [-60, 60], [-1, 1], [0, 255], [0, 99_999_999]]
+const RANGE: [number, number][] = [[-130, 130], [-25, 120], [-200, 410], [-1e4, 1e4], [-1e4, 1e4], [-4, 4], [-60, 60], [-1, 1], [0, 1023], [0, 99_999_999]]
 /** Les points sont annoncés par le jeu, sans preuve : à afficher seulement. */
 const POINTS = 9
 
@@ -22,13 +24,15 @@ interface Meter { from: number; count: number }
 
 export default {
   fetch(request, env) {
-    const room = Number(/^\/ride\/(\d{1,2})$/.exec(new URL(request.url).pathname)?.[1])
-    if (!(room >= 1 && room <= ROOMS)) return new Response('Not found', { status: 404 })
+    const path = new URL(request.url).pathname, room = Number(/^\/ride\/(\d{1,2})$/.exec(path)?.[1])
+    const game = /^\/play\/(connect-4|sus-ball)$/.exec(path)?.[1]
+    if (!game && !(room >= 1 && room <= ROOMS)) return new Response('Not found', { status: 404 })
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket only', { status: 426 })
     const origin = request.headers.get('Origin') ?? ''
     const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
     const here = local.test(`http://${new URL(request.url).host}`) // le jeu en local ne parle qu'au relais en local
     if (!env.ORIGINS.split(',').includes(origin) && !(here && local.test(origin))) return new Response('Forbidden', { status: 403 })
+    if (game) return env.TABLES.get(env.TABLES.idFromName(game)).fetch(request)
     return env.MAPS.get(env.MAPS.idFromName(`map-${room}`)).fetch(request)
   },
 } satisfies ExportedHandler<Env>

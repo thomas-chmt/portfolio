@@ -412,6 +412,11 @@ export const WORM = { x: -86, z: -118 }
 export const APE = { x: -111.7, y: 33, z: -49 }
 for (let i = posts.length - 1; i >= 0; i--) if (Math.hypot(posts[i].x - WORM.x, posts[i].z - WORM.z) < 11) posts.splice(i, 1)
 obstacle(WORM.x, WORM.z, 2.6, 2.6, 1.6)
+/** Les clins d'oeil aux outils des projets (dessinés dans stack.ts) : ceux qu'on peut heurter. `lamp` est un lampadaire existant. */
+export const STACK = { beacon: { x: 38, z: 258 }, cafe: { x: 34, z: 34.6 }, electric: { x: 58.6, z: 49 }, lamp: { x: 25, z: 20 } }
+obstacle(STACK.beacon.x, STACK.beacon.z, 0.7, 0.7, 2)
+obstacle(STACK.cafe.x, STACK.cafe.z, 1.1, 0.4, 1.2)
+obstacle(STACK.electric.x, STACK.electric.z, 0.3, 0.55, 1.7)
 // Pas d'arbres sur les pentes où le catamaran remonte
 for (let i = posts.length - 1; i >= 0; i--) if (posts[i].kind === 'tree' && Math.abs(posts[i].x) > 84 && posts[i].z > 252) posts.splice(i, 1)
 
