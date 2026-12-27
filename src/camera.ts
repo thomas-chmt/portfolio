@@ -37,6 +37,8 @@ export class ChaseCamera {
   /** Vrai face à un écran géant : la caméra descend et relève la tête pour le montrer en entier. */
   gaze = false
   private gazed = 0
+  /** Vrai en monoplace : la caméra suit la route de près, sans se soucier du relief (elle passe dans les tunnels). */
+  race = false
   /** Part de la distance réellement utilisée (1 = aucun obstacle). */
   private pull = 1
 
@@ -100,7 +102,23 @@ export class ChaseCamera {
     return FALLBACKS.find(([kd, kh]) => this.clear(pos, sx, sz, d * kd, h * kh)) ?? FALLBACKS[FALLBACKS.length - 1]
   }
 
+  private follow(p: BikePhysics, pos: THREE.Vector3, dt: number) {
+    const near = this.view === 'close', v = Math.abs(p.speed)
+    this.yaw += wrapAngle(p.yaw - this.yaw) * (1 - Math.exp(-7 * dt))
+    this.idle += dt
+    if (!this.dragging && this.idle > 0.6 && v > 2) { this.orbit.yaw = damp(this.orbit.yaw, 0, 3, dt); this.orbit.pitch = damp(this.orbit.pitch, 0, 3, dt) }
+    const a = this.yaw + this.orbit.yaw, sx = -Math.sin(a), sz = -Math.cos(a), back = Math.min(7.4, (near ? 4.7 : 7) * clamp(this.orbit.zoom, 0.7, 1.2)), up = clamp((near ? 1.7 : 2.7) + this.orbit.pitch * 3, 0.8, 6)
+    this.baseY = pos.y - Math.tan(p.pitch) * back * Math.cos(this.orbit.yaw)
+    this.camera.position.set(pos.x + sx * back, this.baseY + up, pos.z + sz * back)
+    this.look.set(pos.x - sx * 7, pos.y + Math.tan(p.pitch) * 7 * Math.cos(this.orbit.yaw) + 0.9, pos.z - sz * 7)
+    this.camera.lookAt(this.look)
+    this.camera.fov = damp(this.camera.fov, 58 + clamp(v / 50, 0, 1) * 20, 4, dt)
+    this.camera.updateProjectionMatrix()
+    this.dist = back; this.height = up; this.pull = 1
+  }
+
   update(p: BikePhysics, pos: THREE.Vector3, dt: number) {
+    if (this.race) return this.follow(p, pos, dt)
     const view = VIEWS[this.view]
     const v = p.grounded ? Math.abs(p.speed) : Math.hypot(p.vx, p.vz)
     // En l'air on suit la trajectoire, pas la rotation du vélo.

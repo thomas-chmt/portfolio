@@ -42,17 +42,24 @@ export function setRace(time: number, passed: number, total: number) {
   raceEl.hidden = passed < 0
   if (passed >= 0) raceEl.textContent = `${time.toFixed(1)} s   ${passed}/${total}`
 }
+/** Une ligne libre à la place du chrono. */
+export function setStatus(text: string) { raceEl.hidden = false; raceEl.textContent = text }
+/** La route arc-en-ciel n'est pas un jeu à l'écran : l'invitation y emmène. */
+export const RAINBOW = 'rainbow'
+let join: () => void = () => {}
+export const onJoin = (f: () => void) => { join = f }
 const inviteEl = $('invite')
 let invited: string | null = null
 /** Un autre rider attend un adversaire : un bouton (ou J) pour le rejoindre. */
 export function setInvite(game: string | null) {
   if (game === invited) return
   invited = game
-  const p = projects.find((p) => p.play?.page === game)
-  inviteEl.hidden = !p
-  if (p) $('invite-game').textContent = p.name
+  const name = game === RAINBOW ? 'Rainbow Road' : projects.find((p) => p.play?.page === game)?.name
+  inviteEl.hidden = !name
+  if (name) $('invite-game').textContent = name
 }
 export function acceptInvite() {
+  if (invited === RAINBOW) return join()
   const p = projects.find((p) => p.play?.page === invited)
   if (p) openGame(p, true)
 }

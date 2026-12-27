@@ -1,6 +1,6 @@
 # VTT Portfolio
 
-**[Jouer en ligne](https://thomas-chmt.github.io/vtt-portfolio/)**
+**[Jouer en ligne](https://thomas-chmt.github.io/portfolio/)**
 
 Une map 3D à parcourir en VTT, dans le navigateur (Three.js + TypeScript, sans moteur physique externe).
 
@@ -24,6 +24,10 @@ npm run build
 - `src/world/giants.ts` : le ver, l'œil et le singe.
 - `src/world/island-ground.ts` : le relief de l'île au sud de la baie. `island.ts` : sa jungle, ses dinosaures, son volcan et les cinq œufs.
 - `src/world/pass.ts` : la colline entre la ville et le port, aplanie à la hauteur du pont, et ses deux routes.
+- `src/world/rainbow-ground.ts` : le tracé de la route arc-en-ciel (circuit fermé, tunnels, stands). `rainbow.ts` : son décor, la conduite de la monoplace, les tours et la course. `src/bike/f1.ts` : la monoplace. Le départ des courses entre visiteurs est donné par le relais (`referee`).
+- `src/world/snow-ground.ts` et `snow.ts` : le versant enneigé (pente, slalom, lac gelé, télésiège).
+- `src/world/subway-ground.ts`, `subway.ts` et `subway-train.ts` : le métro, ses stations et ses rames.
+- `src/world/fake.ts` : le faux tunnel peint.
 - `src/bike/boat.ts` : le catamaran que devient le vélo dans l'eau du port (sa conduite est dans `physics.ts`, `stepBoat`) ; la baie et ses pentes sont dans `terrain.ts`.
 - `graveyard/` : le code des vieux projets, lié depuis les tombes.
 - `src/world/ghost.ts` : le fantôme d'arcade (dôme, yeux, bas en vagues).

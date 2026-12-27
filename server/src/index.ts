@@ -15,7 +15,11 @@ const RATE = 20
 const SILENT = 65_000
 const COLORS = 8
 /** Limites de chaque valeur : x, y, z, cap, tangage, roulis, vitesse, guidon, drapeaux, points. Voir src/online.ts. */
-const RANGE: [number, number][] = [[-130, 130], [-25, 120], [-200, 610], [-1e4, 1e4], [-1e4, 1e4], [-4, 4], [-60, 60], [-1, 1], [0, 1023], [0, 99_999_999]]
+const RANGE: [number, number][] = [[-300, 300], [-25, 120], [-500, 640], [-1e4, 1e4], [-1e4, 1e4], [-4, 4], [-60, 60], [-1, 1], [0, 8191], [0, 99_999_999]]
+/** La course de la route arc-en-ciel, lue dans les drapeaux : 512 quand on y roule, puis le tour en cours sur 3 bits (4 : arrivé). */
+const FLAGS = 8, DRIVING = 512, FINISHED = 4
+/** Délai avant le départ, pause entre deux courses, durée au plus. */
+const NOTICE = 8000, BREAK = 12_000, LONGEST = 240_000
 /** Les points sont annoncés par le jeu, sans preuve : à afficher seulement. */
 const POINTS = 9
 
@@ -42,6 +46,8 @@ export class MapRoom extends DurableObject<Env> {
   private riders = new Map<WebSocket, Rider>()
   private meters = new Map<WebSocket, Meter>()
   private changed = new Set<WebSocket>()
+  private race: { ids: number[]; from: number } | null = null
+  private again = 0
   private timer: ReturnType<typeof setTimeout> | null = null
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -92,6 +98,22 @@ export class MapRoom extends DurableObject<Env> {
     const list = [...this.changed].map((ws) => this.riders.get(ws)).filter((r) => !!r).map(line)
     this.changed.clear()
     if (list.length) this.send(['at', list])
+    this.referee()
+  }
+
+  /** Dès que deux pilotes sont sur la route arc-en-ciel, une course part ; puis une autre quand tout le monde est arrivé. */
+  private referee() {
+    const now = Date.now(), driving = [...this.riders.values()].filter((r) => r.state && r.state[FLAGS] & DRIVING)
+    if (this.race) {
+      const { ids, from } = this.race, still = driving.filter((r) => ids.includes(r.id) && (now < from + 1000 || (r.state![FLAGS] >> 10) < FINISHED))
+      if (still.length && now < from + LONGEST) return
+      this.race = null; this.again = now + BREAK
+    }
+    if (driving.length < 2 || now < this.again) return
+    // L'ordre sur la grille change à chaque fois
+    const ids = driving.map((r) => r.id).sort(() => Math.random() - 0.5)
+    this.race = { ids, from: now + NOTICE }
+    this.send(['race', NOTICE, ids])
   }
 
   private send(message: unknown[]) {

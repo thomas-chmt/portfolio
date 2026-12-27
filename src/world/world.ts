@@ -1,8 +1,9 @@
 import { posts, solids } from './layout'
 import { solidHeight, underside, type Solid } from './solids'
+import { SNOW_END } from './snow-ground'
 import { inPit, ROOF, roofAt, terrainHeight, undergroundHeight } from './terrain'
 
-export const BOUNDS = { x: 116, z0: -188, z1: 600 }
+export const BOUNDS = { x: 116, z0: SNOW_END, z1: 624 }
 /** Modules et troncs rangés par cases de 16 m : la map peut grandir sans ralentir la physique. */
 const CELL = 16, key = (x: number, z: number) => Math.floor(x / CELL) * 1000 + Math.floor(z / CELL)
 const NONE: never[] = []

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { damp } from '../world/math'
 import type { BikePhysics } from './physics'
 import { glow, glowMat, NEON } from '../world/neon'
+import { RaceCar } from './f1'
 import { TimeCar } from './car'
 import { Catamaran } from './boat'
 import { Muncher } from './muncher'
@@ -61,6 +62,9 @@ export class BikeModel {
   readonly car = new TimeCar()
   readonly muncher = new Muncher()
   readonly boat = new Catamaran()
+  readonly racer = new RaceCar()
+  /** Vrai sur la route arc-en-ciel : une monoplace. */
+  racing = false
   /** Vrai dans le tunnel : le vélo est une boule jaune. */
   munching = false
   /** Secondes depuis que le fantôme l'a croqué, -1 sinon. */
@@ -83,7 +87,7 @@ export class BikeModel {
     this.paint = { hoodie, frame, neon: pink }
 
     this.root.add(this.body)
-    this.body.add(this.car.group, this.muncher.group, this.boat.group)
+    this.body.add(this.car.group, this.muncher.group, this.boat.group, this.racer.group)
 
     // Cadre
     const bb = V(0, 0.36, -0.06), seat = V(0, 0.8, -0.24), headTop = V(0, 0.86, 0.36), headLow = V(0, 0.74, 0.4), rear = V(0, WHEEL_R, -0.58)
@@ -184,13 +188,15 @@ export class BikeModel {
     this.paint.frame.color.set(color)
     this.paint.neon.color.copy(glow(color, 2.4))
     this.streak.tint(color)
+    this.racer.tint(color)
   }
   /** Remet le modèle à zéro avant qu'un autre visiteur l'utilise. */
   reset() {
     if (this.fall) this.endFall()
     for (const d of this.dust) d.mesh.removeFromParent()
     this.dust = []
-    this.munching = false
+    this.munching = this.racing = false
+    if (this.racer.active) { this.racer.toggle(false); this.dress() }
     this.car.toggle(false)
     this.boat.toggle(false)
     this.muncher.group.visible = false
@@ -267,7 +273,7 @@ export class BikeModel {
   private puff(at: THREE.Vector3, power: number) {
     for (let i = 0; i < 7; i++) {
       const mesh = new THREE.Mesh(PUFF_GEO, PUFF_MAT)
-      mesh.position.copy(at)
+      mesh.position.copy(at); mesh.scale.setScalar(0.001)
       this.root.parent!.add(mesh)
       this.dust.push({ mesh, life: 1, v: V(Math.random() - 0.5, 0.25 + Math.random() * 0.5, Math.random() - 0.5).multiplyScalar(1 + power * 0.22) })
     }
@@ -353,15 +359,18 @@ export class BikeModel {
     const v = p.grounded ? Math.abs(p.speed) : Math.hypot(p.vx, p.vz)
     // 88 km/h pour se transformer, un peu moins pour redevenir vélo : pas de clignotement à la limite.
     this.carTime += dt
-    const on = p.crashed <= 0 && p.loop < 0 && !this.munching && !p.boat && p.sliding <= 0 && v * 3.6 >= (this.car.active ? 86 : 88)
-    if (on !== this.car.active && (on || p.crashed > 0 || this.munching || this.carTime > 0.4)) this.setCar(on)
+    const on = p.crashed <= 0 && p.loop < 0 && !this.munching && !this.racing && !p.boat && p.sliding <= 0 && v * 3.6 >= (this.car.active ? 86 : 88)
+    if (on !== this.car.active && (on || p.crashed > 0 || this.munching || this.racing || this.carTime > 0.4)) this.setCar(on)
     if (this.muncher.group.visible !== (this.munching && p.crashed <= 0)) { this.muncher.group.visible = !this.muncher.group.visible; this.dress() }
     if (this.munching) this.muncher.update(v, dt)
     const sail = (p.boat || p.sliding > 0) && p.crashed <= 0
     if (sail !== this.boat.group.visible) { this.boat.toggle(sail); this.dress(); if (!sail) this.puff(pos, 5) }
     this.boat.update(v, p.steer, p.boat, dt)
+    const race = this.racing && p.crashed <= 0
+    if (race !== this.racer.active) { this.racer.toggle(race); this.dress(); this.puff(pos, 5) }
+    this.racer.update(v * (p.speed < 0 ? -1 : 1), p.steer, dt)
     this.car.update(pos, p.yaw, v, p.grounded, dt)
-    this.streak.update(this.tail.getWorldPosition(TAIL), this.car.active || this.munching || sail ? 0 : p.grounded ? Math.abs(p.speed) : Math.hypot(p.vx, p.vy, p.vz), dt)
+    this.streak.update(this.tail.getWorldPosition(TAIL), this.car.active || this.munching || race || sail ? 0 : p.grounded ? Math.abs(p.speed) : Math.hypot(p.vx, p.vy, p.vz), dt)
   }
 
   onCar: (on: boolean) => void = () => {}
@@ -373,11 +382,11 @@ export class BikeModel {
   }
   /** Cache le vélo et le rider quand une autre forme les remplace. */
   private dress() {
-    const plain = !this.car.active, sail = this.boat.group.visible
+    const plain = !this.car.active && !this.racer.active, sail = this.boat.group.visible
     this.under.position.y = sail ? -0.25 : 0.45 // sous le pont, sinon elle éblouit les jambes
-    this.beam.position.z = sail ? 2.8 : 0.5 // devant le mât, sinon il devient tout blanc
+    this.beam.position.z = sail || this.racer.active ? 2.8 : 0.5 // devant le mât, sinon il devient tout blanc
     this.torso.visible = this.head.visible = !this.muncher.group.visible
-    for (const o of this.body.children) if (o !== this.car.group && o !== this.muncher.group && o !== this.boat.group && !(o as THREE.Light).isLight) o.visible = plain && (!sail || o === this.rider)
+    for (const o of this.body.children) if (o !== this.car.group && o !== this.muncher.group && o !== this.boat.group && o !== this.racer.group && !(o as THREE.Light).isLight) o.visible = plain && (!sail || o === this.rider)
   }
 
   /** À bord du catamaran : assis sur le pont du côté opposé à la voile, ou dessous quand elle est droite. */

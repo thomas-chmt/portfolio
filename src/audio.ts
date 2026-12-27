@@ -1,5 +1,6 @@
 import type { BikePhysics } from './bike/physics'
 import { clamp } from './world/math'
+import { SNOW } from './world/snow-ground'
 import { load, save } from './storage'
 
 /** Tous les sons sont synthétisés : aucun fichier à charger. */
@@ -9,6 +10,8 @@ class Sound {
   private noise!: AudioBuffer
   private roll!: { gain: GainNode; filter: BiquadFilterNode }
   private wind!: { gain: GainNode; filter: BiquadFilterNode }
+  private rain!: GainNode
+  private engine!: { gain: GainNode; tones: OscillatorNode[]; filter: BiquadFilterNode }
   private click = 0
   private paused = false
   muted = load('muted', false)
@@ -27,6 +30,7 @@ class Sound {
     this.roll = this.layer('lowpass', 300)
     this.wind = this.layer('bandpass', 700)
     this.ambience()
+    this.engine = this.motor()
     document.addEventListener('visibilitychange', () => void (document.hidden || this.paused ? ctx.suspend() : ctx.resume()))
   }
 
@@ -39,7 +43,8 @@ class Sound {
   /** Pluie continue et nappe grave, très bas dans le mixage. */
   private ambience() {
     const ctx = this.ctx!, t = ctx.currentTime
-    this.layer('highpass', 2600).gain.gain.setTargetAtTime(0.022, t, 1.5)
+    this.rain = this.layer('highpass', 2600).gain
+    this.rain.gain.setTargetAtTime(0.022, t, 1.5)
     this.layer('lowpass', 420).gain.gain.setTargetAtTime(0.05, t, 1.5)
     const pad = ctx.createBiquadFilter(), gain = ctx.createGain(), lfo = ctx.createOscillator(), sweep = ctx.createGain()
     pad.type = 'lowpass'; pad.frequency.value = 340; pad.Q.value = 3
@@ -51,6 +56,15 @@ class Sound {
       o.type = 'sawtooth'; o.frequency.value = f; o.connect(pad); o.start()
     }
     pad.connect(gain).connect(this.out)
+  }
+
+  /** Le moteur de la monoplace, muet tant qu'on est à vélo. */
+  private motor() {
+    const ctx = this.ctx!, filter = ctx.createBiquadFilter(), gain = ctx.createGain()
+    filter.type = 'lowpass'; filter.frequency.value = 900; filter.Q.value = 2; gain.gain.value = 0
+    const tones = [1, 1.5, 2.01].map((k) => { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 80 * k; o.connect(filter); o.start(); return o })
+    filter.connect(gain).connect(this.out)
+    return { gain, tones, filter }
   }
 
   toggle() {
@@ -134,6 +148,15 @@ class Sound {
     if (e === 'erupt') { this.burst(160, 1.4, 0.9); this.tone(70, 28, 1.1, 0.5); this.burst(900, 0.5, 0.3, 'bandpass') }
     if (e === 'hatch') { this.burst(2400, 0.12, 0.4, 'bandpass'); [660, 880, 990, 1320].forEach((f, i) => this.tone(f, f * 1.12, 0.14, 0.14, 'triangle', 0.15 + i * 0.12)) }
   }
+  train(e: 'horn' | 'doors' | 'run' | 'board' | 'hit', near: number) {
+    if (e === 'horn') for (const d of [0, 0.42]) for (const f of [311, 392]) this.tone(f, f * 0.98, 0.34, 0.14 * near, 'sawtooth', d)
+    if (e === 'doors') { [784, 659, 523].forEach((f, i) => this.tone(f, f, 0.3, 0.13 * near, 'triangle', i * 0.16)); this.burst(2600, 0.5, 0.16 * near, 'highpass', 0.5) }
+    if (e === 'run') { this.burst(230, 0.26, 0.42 * near); this.burst(1700, 0.05, 0.12 * near, 'bandpass'); this.burst(1700, 0.05, 0.1 * near, 'bandpass', 0.08) }
+    if (e === 'board') this.tone(440, 880, 0.25, 0.16, 'triangle')
+    if (e === 'hit') { this.burst(500, 0.4, 0.8); this.tone(311, 120, 0.5, 0.3, 'sawtooth') }
+  }
+  /** Les feux : trois bips graves, puis un aigu. */
+  light(go: boolean) { this.tone(go ? 880 : 440, go ? 880 : 440, go ? 0.7 : 0.22, 0.22, 'square') }
   splash() { this.burst(900, 0.7, 0.5, 'bandpass'); this.burst(260, 0.5, 0.6); this.tone(420, 90, 0.35, 0.2) }
   timeJump(on: boolean) {
     if (!on) { this.tone(520, 90, 0.45, 0.16, 'sawtooth'); return }
@@ -142,9 +165,13 @@ class Sound {
   trick(combo: number) { const f = 440 * 2 ** (Math.min(combo, 8) / 6); this.tone(f, f, 0.14, 0.16, 'triangle'); this.tone(f * 1.5, f * 1.5, 0.24, 0.16, 'triangle', 0.08) }
   found() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.32, 0.16, 'triangle', i * 0.1)) }
 
-  update(p: BikePhysics, pedalling: boolean, dt: number) {
+  update(p: BikePhysics, pedalling: boolean, dt: number, driving = false) {
     if (!this.ctx) return
     const t = this.ctx.currentTime
+    const { gain, tones, filter } = this.engine, pace = Math.abs(p.speed), gear = Math.min(5, Math.floor(pace / 8)), rev = 70 + gear * 9 + ((pace - gear * 8) / 8) * 75
+    gain.gain.setTargetAtTime(driving ? 0.05 + (pedalling ? 0.035 : 0) : 0, t, 0.08)
+    if (driving) { [1, 1.5, 2.01].forEach((k, i) => tones[i].frequency.setTargetAtTime(rev * k, t, 0.04)); filter.frequency.setTargetAtTime(500 + rev * (pedalling ? 9 : 4), t, 0.06) }
+    this.rain.gain.setTargetAtTime(p.z < SNOW.line - 6 ? 0.004 : 0.022, t, 0.8) // la neige étouffe tout
     const riding = p.crashed <= 0
     const v = !riding ? 0 : p.grounded ? Math.abs(p.speed) : Math.hypot(p.vx, p.vy, p.vz)
     const dirtTrack = p.z < -62 ? 1 : 0
@@ -153,7 +180,7 @@ class Sound {
     this.wind.gain.gain.setTargetAtTime(clamp((v - 5) * 0.011, 0, 0.26) * (p.grounded ? 0.7 : 1.2), t, 0.12)
     this.wind.filter.frequency.setTargetAtTime(350 + v * 45, t, 0.12)
     // Cliquetis de la roue libre
-    if (riding && !pedalling && v > 1) {
+    if (riding && !pedalling && !driving && v > 1) {
       this.click += v * dt * 1.6
       if (this.click > 1) { this.click %= 1; this.burst(4200, 0.018, 0.09, 'highpass') }
     }

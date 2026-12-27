@@ -14,6 +14,8 @@ export interface Project {
   tag: string
   /** Une phrase, dans la fiche. */
   text: string
+  /** Quelques lignes sur l'écran, entre le nom et `tag`. */
+  lines?: string[]
   accent: string
   /** Page à ouvrir par-dessus la carte ; `h` : hauteur fixe en pixels. */
   play?: { page: string; label: string; h?: number }
@@ -26,7 +28,7 @@ export interface Project {
 }
 const repo = (name: string): Link => ({ url: `https://github.com/thomas-chmt/${name}`, label: 'See the code' })
 /** Le code des projets enterrés est dans le dossier `graveyard/` de ce dépôt. */
-const grave = (folder: string): Link => repo(`vtt-portfolio/tree/main/graveyard/${folder}`)
+const grave = (folder: string): Link => repo(`portfolio/tree/main/graveyard/${folder}`)
 // Sur un téléphone, la bonne boutique passe en premier.
 const site: Link = { url: 'https://peeky-app.com/', label: 'Visit the site' }
 const android: Link = { url: 'https://play.google.com/store/apps/details?id=com.peeky.Peeky', label: 'Google Play' }
@@ -34,6 +36,21 @@ const iphone: Link = { url: 'https://apps.apple.com/app/id6803189689', label: 'A
 const peekyLinks = /Android/i.test(navigator.userAgent) ? [android, site] : /iPhone|iPad/i.test(navigator.userAgent) ? [iphone, site] : [site, android, iphone]
 
 const die = (c: C) => { c.strokeStyle = c.fillStyle = '#ff2e74'; c.lineWidth = 0.14; c.lineJoin = 'round'; c.strokeRect(-0.65, -0.65, 1.3, 1.3); for (const [x, y] of [[-0.32, -0.32], [0.32, -0.32], [0, 0], [-0.32, 0.32], [0.32, 0.32]]) { c.beginPath(); c.arc(x, y, 0.13, 0, 7); c.fill() } }
+
+const bicycle = (c: C) => {
+  c.lineWidth = 0.1; c.lineCap = c.lineJoin = 'round'
+  c.strokeStyle = '#ff2e74'; for (const x of [-0.52, 0.52]) { c.beginPath(); c.arc(x, 0.28, 0.36, 0, 7); c.stroke() }
+  c.strokeStyle = '#19e0ff'; c.beginPath()
+  for (const [i, [x, y]] of [[-0.52, 0.28], [-0.2, -0.26], [0.34, -0.26], [-0.04, 0.28], [-0.52, 0.28]].entries()) i ? c.lineTo(x, y) : c.moveTo(x, y)
+  c.moveTo(-0.04, 0.28); c.lineTo(-0.26, -0.42); c.moveTo(0.52, 0.28); c.lineTo(0.3, -0.5); c.lineTo(0.54, -0.58); c.stroke()
+  c.strokeStyle = '#f4e52e'; c.beginPath(); c.moveTo(-0.42, -0.44); c.lineTo(-0.1, -0.44); c.stroke()
+}
+const toolbox = (c: C) => {
+  c.lineWidth = 0.1; c.lineCap = c.lineJoin = 'round'
+  c.strokeStyle = '#f4e52e'; c.strokeRect(-0.28, -0.52, 0.56, 0.32)
+  c.strokeStyle = '#ff7a1a'; c.strokeRect(-0.78, -0.2, 1.56, 0.84); c.beginPath(); c.moveTo(-0.78, 0.14); c.lineTo(0.78, 0.14); c.stroke()
+  c.fillStyle = '#f4e52e'; c.fillRect(-0.13, 0.02, 0.26, 0.26)
+}
 
 /** Dans l'ordre des écrans de world/projects.ts : le studio, le port, puis la salle d'arcade. */
 export const projects: Project[] = [
@@ -104,6 +121,11 @@ export const projects: Project[] = [
       rows.forEach((row, j) => [...row].forEach((v, i) => { c.fillStyle = v === 'r' ? '#ff2e74' : v === 'y' ? '#f4e52e' : '#080a14'; c.beginPath(); c.arc(-0.74 + i * 0.37, -0.58 + j * 0.395, 0.15, 0, 7); c.fill() }))
     },
   },
+  // Le grand immeuble de la place : ce site en façade, les outils derrière
+  { name: 'This world', tag: 'Author: me & Opus 5.6 medium ;)', lines: ['My portfolio, but you ride through it.', 'Jump off roofs, sail the bay, go underground.', 'Play my projects and find the hidden stuff.'],
+    text: 'My portfolio, but you ride through it. Play my projects, race the boat, run from the ghosts and find everything I hid. Author: me & Opus 5.6 medium ;)', accent: '#19e0ff', links: [repo('portfolio')], draw: bicycle },
+  { name: 'My toolkit', tag: 'Explained once, never again', lines: ['The playbook I give Claude Code.', 'Security, design, privacy, going live:', 'every lesson becomes a rule it follows.'],
+    text: 'A set of skills and checklists I wrote for Claude Code. It knows how I want a project started, secured, tested and put online, so I never explain it twice.', accent: '#ff7a1a', draw: toolbox },
 ]
 
 /** Les tombes : vieux projets abandonnés. */

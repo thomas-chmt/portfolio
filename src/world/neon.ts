@@ -6,8 +6,7 @@ import { seeded } from './math'
 import { contour, isRound, profilePoints, solidHeight, type Solid } from './solids'
 import { canvasTexture } from './texture'
 import { buildable } from './outskirts'
-import { ISLAND } from './island-ground'
-import { BAY } from './terrain'
+import { BAY, setback, SHORE } from './terrain'
 import { groundHeight } from './world'
 
 /** Palette néon. `glow()` pousse une couleur au-dessus de 1 pour que le bloom l'attrape. */
@@ -161,17 +160,30 @@ function pools() {
 /** Mégatours à l'horizon : fenêtres calculées dans le shader, une seule géométrie. */
 function skyline() {
   const N = 230, rnd = seeded(23), wall = seeded(61)
-  // De chaque côté de la baie, des tours serrées tiennent la côte ; au sud la mer reste ouverte : [x, z, largeur, profondeur]
-  const bay: [number, number, number, number][] = []
-  for (const s of [-1, 1]) for (let z = 304; z < BAY.z1; z += 20) {
-    const w = 20 + wall() * 14, back = s > 0 && z < 326 ? 11 : 0 // en retrait derrière la pente de l'est
-    bay.push([s * (BAY.x + 3 + back + w / 2), z + 10, w, 19.9])
+  // Le front de mer : des immeubles ordinaires sur des parcelles, alignés sur les rues, trois rangs de plus en plus hauts.
+  // Chaque rang bouche les rues du précédent : on ne voit jamais l'horizon. [x, z, largeur, profondeur, hauteur]
+  const city: [number, number, number, number, number][] = [], { lot, side, south } = SHORE
+  /** Un immeuble, parfois avec un étage en retrait ou une aile plus basse. */
+  const put = (x: number, z: number, w: number, d: number, h: number) => {
+    city.push([x, z, w, d, h])
+    const kind = wall()
+    if (kind < 0.34) city.push([x + (wall() - 0.5) * w * 0.25, z + (wall() - 0.5) * d * 0.25, w * (0.45 + wall() * 0.2), d * (0.45 + wall() * 0.2), h * (1.14 + wall() * 0.25)])
+    else if (kind < 0.5) city.push([x, z, w * 0.3, d * 0.3, h + 12 + wall() * 16])
   }
-  // Au large, deux rangs de tours serrées ferment la mer derrière l'île : pas d'horizon. [x, z, largeur, profondeur, cap]
-  const ring: [number, number, number, number, number][] = []
-  for (const [R, w, d] of [[142, 27, 24], [176, 32, 26]]) {
-    const open = Math.acos((ISLAND.z - 400) / R), turn = Math.PI * 2 - open * 2, n = Math.round((turn * R) / (w + 0.5))
-    for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + open + ((i + 0.5) / n) * turn; ring.push([ISLAND.x + Math.cos(a) * R, ISLAND.z + Math.sin(a) * R, (turn * R) / n - 0.4, d + wall() * 6, -a - Math.PI / 2]) }
+  /** Des quartiers d'affaires et des quartiers bas : la ligne des toits monte et descend. */
+  const district = (v: number) => 0.55 + 0.45 * Math.sin(v * 0.021 + 1.2) * Math.cos(v * 0.0083 + 0.4)
+  for (let row = 0; row < 3; row++) {
+    const tall = (v: number) => 30 + [26, 62, 104][row] + [58, 84, 110][row] * district(v + row * 90) * (0.35 + wall() * 0.8), deep = (row: number) => 20 + wall() * 7 + row * 3
+    for (const s of [-1, 1]) for (let z = (row % 2 ? 299 : 286); z < south + 60; z += lot) {
+      if (!row && z < 300) { put(s * (BAY.x + (s > 0 ? 25 : 14)), 308, 20, 8, 48); continue }
+      const open = z >= BAY.z1 - lot / 2, i = Math.round(z / lot), d = deep(row)
+      const face = (open ? side + (row ? 0 : setback(s < 0 ? 0 : 1, i)) : BAY.x + 3 + (row ? 0 : wall() * 7)) + (s > 0 && z < 326 ? 11 : 0) + row * 31
+      put(s * (face + d / 2), z + lot / 2, d, lot - (row ? 0.5 : 1 + wall() * 5), tall(z + (s > 0 ? 400 : 0)))
+    }
+    for (let x = -156 - (row % 2) * lot / 2; x < 156; x += lot) {
+      const i = Math.round((x + 520) / lot), d = deep(row), face = south + (row ? 0 : setback(2, i)) + row * 31
+      put(x + lot / 2, face + d / 2, lot - (row ? 0.5 : 1 + wall() * 5), d, tall(x + 900))
+    }
   }
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.ShaderMaterial({
     uniforms: { haze: { value: new THREE.Color(HAZE) } },
@@ -193,7 +205,7 @@ function skyline() {
         gl_FragColor = vec4(mix(c, haze, clamp(fog, 0., .92)), 1.);
         #include <colorspace_fragment>
       }`,
-  }), N + bay.length + ring.length)
+  }), N + city.length)
   const o = new THREE.Object3D(), colors = [NEON.pink, NEON.cyan, NEON.violet, NEON.cyan, NEON.orange].map((c) => new THREE.Color(c))
   for (let i = 0; i < N; i++) {
     const near = i < 90, w = 18 + rnd() * 30
@@ -204,16 +216,12 @@ function skyline() {
     o.scale.set(w, (near ? 60 : 90) + rnd() ** 2 * 190, 18 + rnd() * 30)
     o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); mesh.setColorAt(i, colors[i % 5])
   }
-  bay.forEach(([x, z, w, d], i) => {
-    o.position.set(x, -30, z); o.scale.set(w, 85 + wall() * 75, d)
-    o.updateMatrix(); mesh.setMatrixAt(N + i, o.matrix); mesh.setColorAt(N + i, colors[(i * 2) % 5])
+  // Ils sortent droit de l'eau
+  city.forEach(([x, z, w, d, h], i) => {
+    o.position.set(x, -30, z); o.scale.set(w, h, d)
+    o.updateMatrix(); mesh.setMatrixAt(N + i, o.matrix); mesh.setColorAt(N + i, colors[(i * 7 + (i >> 2)) % 5])
   })
   mesh.frustumCulled = false
-  // Elles sortent droit de l'eau
-  ring.forEach(([x, z, w, d, turn], i) => {
-    o.position.set(x, -30, z); o.rotation.y = turn; o.scale.set(w, (Math.hypot(x, z - ISLAND.z) > 160 ? 130 : 85) + wall() * 85, d)
-    o.updateMatrix(); mesh.setMatrixAt(N + bay.length + i, o.matrix); mesh.setColorAt(N + bay.length + i, colors[(i * 2) % 5])
-  })
   const group = new THREE.Group()
   group.add(mesh)
   return group
@@ -234,6 +242,7 @@ function traffic() {
         const r = [165, 185, 250][c.lane], dir = c.lane % 2 ? -1 : 1, a = c.s * Math.PI * 2 + (dir * t * 24 * c.v) / r
         o.position.set(Math.cos(a) * r, [66, 82, 105][c.lane] + c.dy, Math.sin(a) * r - 25)
         o.rotation.set(0, dir > 0 ? -a : Math.PI - a, 0)
+        o.position.z = Math.max(o.position.z, -25 + (o.position.z + 25) * (135 / r)) // au nord, elles tournent avant la vallée enneigée
       } else {
         const dir = c.lane === 3 ? 1 : -1, u = ((((c.s * 700 + t * 30 * c.v) % 700) + 700) % 700 - 350) * dir
         o.position.set(u, 58 + c.dy + (dir > 0 ? 6 : 0), dir > 0 ? 25 : 31); o.rotation.set(0, (dir * Math.PI) / 2, 0)

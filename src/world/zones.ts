@@ -1,6 +1,8 @@
 import type { BikePhysics } from '../bike/physics'
 import { load, save } from '../storage'
 import { onIsland } from './island-ground'
+import { inTunnel, roadUnder } from './rainbow-ground'
+import { SNOW_ZONE } from './snow-ground'
 import { APE, KAIJU, MEGA, SHIP, SPOTS, TUNNEL, WHEEL, WORM } from './layout'
 
 /**
@@ -33,6 +35,10 @@ export const zones: Zone[] = [
   { id: 'eye', name: "L'œil", test: near(83.6, 1, 17) },
   { id: 'ape', name: 'Le grand singe', test: near(APE.x, APE.z, 24, 12) },
   { id: 'island', name: "L'île mystérieuse", test: (b) => !b.boat && b.grounded && onIsland(b.x, b.z) },
+  { id: 'rainbow', name: 'La route arc-en-ciel', test: (b) => { const p = b.rail ? roadUnder(b.x, b.z) : null; return !!p && p.s > 70 && inTunnel(p.s) && Math.abs(p.y - b.y) < 1 } },
+  // Débloqué en montant à bord de la rame
+  { id: 'subway', name: 'Le métro', test: () => false },
+  { id: 'snow', name: 'Le versant enneigé', test: (b) => b.grounded && !b.rail && b.z < SNOW_ZONE },
   { id: 'loop', name: 'Le looping', test: (b) => b.loop > 5.5 },
 ]
 

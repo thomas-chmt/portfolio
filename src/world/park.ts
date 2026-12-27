@@ -8,6 +8,7 @@ import { clamp, lerp, seeded, smoothstep } from './math'
 import { mergeStatic } from './merge'
 import { glow, glowMat, NEON, tubes, type Line, type P3 } from './neon'
 import { HALL, ROOF, SHAFTS, shaftHeight, type Shaft } from './terrain'
+import { DOOR, SUB } from './subway-ground'
 import { canvasTexture } from './texture'
 
 /**
@@ -183,12 +184,15 @@ export function park() {
     const h = ROOF - HALL.floor, x0 = HALL.z0 - HALL_AT.z, x1 = HALL.z1 - HALL_AT.z, z0 = HALL_AT.x - HALL.x1, z1 = HALL_AT.x - HALL.x0
     const [city, port] = SHAFTS, a = HALL_AT.x - city.x1, b = HALL_AT.x - city.x0, c0 = HALL_AT.x - port.x1, c1 = HALL_AT.x - port.x0, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2
     const wall = std(0x1b2040, { roughness: 0.8, emissive: 0x141a40, emissiveIntensity: 0.6 }), top = std(0x10132a, { roughness: 1, side: THREE.DoubleSide })
-    add(box(x1 - x0, h, 0.6), wall, mx, h / 2, z0 - 0.3); add(box(x1 - x0, h, 0.6), wall, mx, h / 2, z1 + 0.3);
+    add(box(x1 - x0, h, 0.6), wall, mx, h / 2, z0 - 0.3);
+    // Côté ouest, le mur s'ouvre sur le quai du métro
+    const d0 = DOOR.z0 - HALL_AT.z - 0.1, d1 = DOOR.z1 - HALL_AT.z + 0.1, dh = SUB.clear + 0.1
+    add(box(d0 - x0, h, 0.6), wall, (x0 + d0) / 2, h / 2, z1 + 0.3); add(box(x1 - d1, h, 0.6), wall, (x1 + d1) / 2, h / 2, z1 + 0.3); add(box(d1 - d0, h - dh, 0.6), wall, (d0 + d1) / 2, (h + dh) / 2, z1 + 0.3)
     add(box(0.6, h, c0 - z0), wall, x1 + 0.3, h / 2, (c0 + z0) / 2); add(box(0.6, h, z1 - c1), wall, x1 + 0.3, h / 2, (z1 + c1) / 2)
     add(box(0.6, h, a - z0), wall, x0 - 0.3, h / 2, (a + z0) / 2); add(box(0.6, h, z1 - b), wall, x0 - 0.3, h / 2, (z1 + b) / 2)
     add(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(Math.PI / 2), top, mx, h, mz)
     for (const [y, c] of [[0.4, NEON.pink], [6, NEON.violet], [12, NEON.cyan]] as const) {
-      line([x0, y, z0 + 0.05], [x1, y, z0 + 0.05], c, 1.3); line([x0, y, z1 - 0.05], [x1, y, z1 - 0.05], c, 1.3); line([x1 - 0.05, y, z0], [x1 - 0.05, y, c0], c, 1.3); line([x1 - 0.05, y, c1], [x1 - 0.05, y, z1], c, 1.3)
+      line([x0, y, z0 + 0.05], [x1, y, z0 + 0.05], c, 1.3); line([x0, y, z1 - 0.05], [y < dh ? d0 - 0.3 : x1, y, z1 - 0.05], c, 1.3); if (y < dh) line([d1 + 0.3, y, z1 - 0.05], [x1, y, z1 - 0.05], c, 1.3); line([x1 - 0.05, y, z0], [x1 - 0.05, y, c0], c, 1.3); line([x1 - 0.05, y, c1], [x1 - 0.05, y, z1], c, 1.3)
       line([x0 + 0.05, y, z0], [x0 + 0.05, y, a], c, 1.3); line([x0 + 0.05, y, b], [x0 + 0.05, y, z1], c, 1.3)
     }
     // Plafond : des rampes lumineuses, comme dans une vraie salle de jeux

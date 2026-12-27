@@ -4,10 +4,10 @@ import { smoothstep } from './math'
  * Le col entre la ville et le port : le haut de la colline est aplani à la hauteur du pont,
  * une route en virages descend vers les docks, une autre monte de la rue.
  */
-export const HILLTOP = { x0: 40, x1: 55, z0: 119, z1: 145, y: 6 }
+export const HILLTOP = { x0: 40, x1: 55, z0: 119, z1: 145, y: 8 }
 type Stop = [number, number]
 const DOWN: Stop[] = [[47.5, 122], [47.5, 136], [51, 146], [60, 152], [69, 157], [72.5, 165], [67, 173], [58, 178], [54, 186]]
-const UP: Stop[] = [[38, 98], [34.5, 107], [33, 116], [35, 125], [41, 131.5], [47, 137]]
+const UP: Stop[] = [[40, 92], [35, 104], [33, 116], [35, 125], [41, 131.5], [47, 137]]
 
 /** Points [x, z, altitude] : la pente s'installe et s'efface en douceur, de l'abscisse `s0` à `s1` avant la fin. */
 function curve(stops: Stop[], y0: number, y1: number, s0: number, s1: number) {

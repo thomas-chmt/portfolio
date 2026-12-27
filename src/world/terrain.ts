@@ -1,7 +1,10 @@
-import { ISLAND, islandHeight, onIsland } from './island-ground'
+import { islandHeight, onIsland } from './island-ground'
 import { boreMouth, BORE, carve, inBore } from './landing'
 import { clamp, lerp, smoothstep } from './math'
 import { grade, roadAt } from './pass'
+import { levelRoad } from './rainbow-ground'
+import { inSubwayPit, subwayHeight, subwayRoof } from './subway-ground'
+import { blendSnow, onSnowGrid, snowHeight } from './snow-ground'
 
 /** Terrain naturel : grille de 1 m, échantillonnée par triangle comme le mesh affiché. */
 export const TERRAIN = { x0: -130, x1: 130, z0: -200, z1: 330 }
@@ -9,8 +12,16 @@ export const TERRAIN = { x0: -130, x1: 130, z0: -200, z1: 330 }
 export const QUAY = 262, WATER = -0.8
 /** La baie où navigue le catamaran, fermée par des tours. */
 export const BAY = { x: 108, z1: 402 }
-/** Là où le catamaran peut aller : la baie, puis un grand cercle autour de l'île. */
-export const inSea = (x: number, z: number) => (z <= BAY.z1 && Math.abs(x) <= BAY.x) || Math.hypot(x - ISLAND.x, z - ISLAND.z) < ISLAND.sea
+/** Le front de mer : des parcelles de `lot` mètres, chacune plus ou moins avancée dans l'eau. Les façades sont dans neon.ts. */
+export const SHORE = { lot: 26, side: 116, south: 604 }
+/** Retrait de la parcelle `i` d'un côté du port (0 : ouest, 1 : est, 2 : sud). */
+export const setback = (side: number, i: number) => [0, 9, 3, 12, 6, 1, 11, 4][(i * 5 + side * 3 + ((i * i) >> 1)) & 7]
+/** Là où le catamaran peut aller : la baie, puis le large autour de l'île, jusqu'au pied des immeubles. */
+export const inSea = (x: number, z: number) => {
+  if (z <= BAY.z1) return Math.abs(x) <= BAY.x
+  const { lot, side, south } = SHORE, near = (s: number, v: number) => Math.min(setback(s, Math.floor((v - 5) / lot)), setback(s, Math.floor((v + 5) / lot)))
+  return Math.abs(x) < side - 5 + near(x < 0 ? 0 : 1, z) && z < south - 5 + near(2, x + 520)
+}
 /** Le col : la route qui relie le pont au port, par-dessus la crête. */
 export const PASS_X = 47.5
 const NX = TERRAIN.x1 - TERRAIN.x0 + 1
@@ -80,13 +91,15 @@ function rawHeight(x: number, z: number) {
   let y = 5.95 * smoothstep(-50, -58, z)
   if (z < -58) y = 5.95 + 34 * smoothstep(0, 1, m) + noise * clamp((-64 - z) / 14, 0, 1)
   // Rebord tout autour, pour garder le joueur dans la map sans mur invisible brutal.
-  const rim = Math.max(smoothstep(92, 122, Math.abs(x)) * (1 - smoothstep(280, 326, z)), smoothstep(-178, -196, z) * 0.7)
+  const rim = smoothstep(92, 122, Math.abs(x)) * (1 - smoothstep(280, 326, z))
   // Crête entre la ville et le port, creusée par le col.
   const ridge = smoothstep(108, 138, z) * (1 - smoothstep(142, 174, z)) * (0.72 - 0.4 * Math.exp(-(((x - PASS_X) / 13) ** 2)))
   y += Math.max(rim, ridge) * (15 + noise)
   if (z > 90 && z < 200 && x > 20 && x < 90) y = grade(x, z, y)
   // La colline est taillée au bord de la réception de la méga rampe
   if (x < -60 && z > 20) y = Math.min(y, carve(x, z))
+  y = blendSnow(x, z, y)
+  y = levelRoad(x, z, y)
   // De chaque côté de la baie, la colline descend en pente douce jusque dans l'eau : c'est la cale du catamaran.
   // À l'est elle va plus loin, pour dépasser la plateforme.
   const slip = smoothstep(86, 94, Math.abs(x)) * (1 - (x > 0 ? smoothstep(322, 330, z) : smoothstep(278, 298, z)))
@@ -114,6 +127,7 @@ for (let j = 0; j < NZ; j++) {
 
 export function terrainHeight(x: number, z: number) {
   if (onIsland(x, z)) return islandHeight(x, z)
+  if (onSnowGrid(z)) return snowHeight(x, z)
   const fx = clamp(x - TERRAIN.x0, 0, NX - 1.001)
   const fz = clamp(z - TERRAIN.z0, 0, NZ - 1.001)
   const i = Math.floor(fx), j = Math.floor(fz)
@@ -137,13 +151,13 @@ export const shaftHeight = (s: Shaft, z: number) => (HALL.floor * (z - s.top)) /
 const within = (z: number, a: number, b: number) => (a < b ? z > a && z < b : z > b && z < a)
 export const ROOF = -1.2
 /** Plafond de ce qui passe sous terre à cet endroit : le tunnel des docks est au niveau de la rue, l'arcade bien plus bas. */
-export const roofAt = (x: number, z: number) => (inBore(x, z) ? BORE.top : ROOF)
-export const inPit = (x: number, z: number) => boreMouth(x, z) || SHAFTS.some((s) => x > s.x0 && x < s.x1 && within(z, s.top, s.open))
+export const roofAt = (x: number, z: number) => (inBore(x, z) ? BORE.top : subwayRoof(x, z, ROOF) ?? ROOF)
+export const inPit = (x: number, z: number) => boreMouth(x, z) || SHAFTS.some((s) => x > s.x0 && x < s.x1 && within(z, s.top, s.open)) || inSubwayPit(x, z)
 /** Altitude du sol souterrain, ou `null` là où la terre est pleine. */
 export function undergroundHeight(x: number, z: number): number | null {
   if (inBore(x, z)) return 0
   for (const s of SHAFTS) if (x > s.x0 && x < s.x1 && within(z, s.top, s.foot)) return shaftHeight(s, z)
-  return x > HALL.x0 && x < HALL.x1 && z > HALL.z0 && z < HALL.z1 ? HALL.floor : null
+  return x > HALL.x0 && x < HALL.x1 && z > HALL.z0 && z < HALL.z1 ? HALL.floor : subwayHeight(x, z)
 }
 
 export const terrainGrid = { NX, NZ }

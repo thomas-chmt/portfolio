@@ -1,9 +1,12 @@
 import { roadAt } from './pass'
 import { DEN, FLOOR, HATCH, ISLAND, pathAt, SLEEPER } from './island-ground'
+import { shadesRoad } from './rainbow-ground'
 import { type Dir, type Solid } from './solids'
 import { BORE, RUN } from './landing'
 import { seeded } from './math'
 import { cutSlab, doors, MAZE, mazeX, mazeZ } from './maze'
+import { subwayClear, subwayWorks } from './subway-ground'
+import { CABIN, LIFT, pines, SNOW, YETI } from './snow-ground'
 import { HALL, PASS_X, SHAFTS, shaftHeight, terrainHeight, trailAt } from './terrain'
 
 /**
@@ -52,7 +55,7 @@ add('ramp', [-60, -48], [-20, 14], 0, 6, C.slab, '-z')
 // Le gros gap : tremplin de la place -> toit -> réception en pente.
 add('kick', [27, 33], [-24.5, -20], 6, 7.1, C.yellow, '+z', { pow: 1.6 })
 add('box', [22, 38], [-12.5, 6], 0, 5, C.teal)
-add('ramp', [25, 35], [6, 18], 0, 5, C.wood, '-z')
+add('ramp', [22, 28], [6, 18], 0, 5, C.wood, '-z')
 
 // Podium avec marches, plan incliné et tremplin.
 add('box', [-36, -20], [-52, -38], 6, 7.25, C.stair)
@@ -102,10 +105,12 @@ for (const z of [BORE.z0, BORE.z1 - 1]) {
 }
 
 // --- Le pont : à plat, de la place au sommet de la colline, au-dessus de la ville ---
-export const BRIDGE = { x0: 44.5, x1: 50.5, y: 6, z0: -20, end: 121, pylons: [18, 82], mast: 27 }
+export const BRIDGE = { x0: 44.5, x1: 50.5, y: 8, z0: -20, end: 121, pylons: [4, 84], mast: 29 }
 {
   const x: [number, number] = [BRIDGE.x0, BRIDGE.x1], slab = { thick: 0.7 }
   add('box', x, [BRIDGE.z0, BRIDGE.end], BRIDGE.y - slab.thick, BRIDGE.y, C.slab, '+z', slab)
+  // On y monte depuis la place, puis plus rien que du plat
+  add('ramp', x, [BRIDGE.z0 - 14, BRIDGE.z0], 6, BRIDGE.y, C.slab, '+z')
   // La culée : le pont se pose sur la colline
   add('box', [x[0] - 1, x[1] + 1], [BRIDGE.end - 5, BRIDGE.end], 0, BRIDGE.y - 0.02, C.concrete, '+z', { plain: true })
 }
@@ -119,7 +124,7 @@ export function loopPoint(a: number, x = LOOP.x) {
 }
 /** Deux raccourcis sur le mur de soutènement : le toit de la méga rampe et le sommet de la montagne. */
 export const PORTALS = { z: -20, gates: [{ x: -41.5, to: { x: -98, z: -70, yaw: 0 } }, { x: 42, to: { x: -4, z: -171, yaw: 1.3 } }] }
-export interface Pad { x: number; y: number; z: number; r: number; power: number; /** Vitesse imposée vers +z : une catapulte, qui dépose toujours au même endroit. */ fling?: number }
+export interface Pad { x: number; y: number; z: number; r: number; power: number }
 export const pads: Pad[] = [
   { x: -26, y: 0, z: 8, r: 2, power: 14 }, { x: VOLCANO.x, y: VOLCANO.top - VOLCANO.crater, z: VOLCANO.z, r: 1.9, power: 13 }, { x: -76, y: 0, z: 80, r: 2.2, power: 15 },
   { x: 8, y: 0, z: 62, r: 2.2, power: 15 }, { x: -55, y: 6, z: -30, r: 2, power: 13 }, { x: 64, y: 0, z: 8, r: 2, power: 14 },
@@ -158,8 +163,13 @@ for (const [x0, x1, h] of [[14, 42, 6.24], [56, 88, 7.84]]) {
 }
 block(68, 90, -14, 16, 15, 20)
 
+/** Le faux tunnel, peint sur le mur de soutènement. */
+export const FAKE = { x: -75, z: -20, half: 3.6 }
+/** L'immeuble derrière le garage : le chemin des toits passe par là. */
+export const ANNEX = { x0: 28.4, x1: 37.6, z0: 6, z1: 23, top: 10 }
 // --- La ligne des toits ----------------------------------------------------
-// Deux trampolines donnent accès aux quatre toits nord ; chacun a son tremplin au-dessus de la rue.
+// On saute de la place sur le garage, on monte sur l'immeuble bâti derrière lui, et de là par-dessus l'avenue jusqu'au premier toit.
+// Un second saut, au-dessus du pont, mène aux toits de l'est. Chacun a aussi son tremplin vers le sud.
 // On atterrit sur un grand toit au sud, plat, sans rien derrière : on finit par le grand saut.
 {
   const [r0, r1, r2, r3, r4, r5] = buildings.map((b) => b.y + b.h)
@@ -168,8 +178,15 @@ block(68, 90, -14, 16, 15, 20)
     if (ya === yb) add('box', [x0, x1], [z0, z1], ya - 0.4, ya, C.slab, '+x', { thick: 0.4 })
     else add('ramp', [x0, x1], [z0, z1], Math.min(ya, yb), Math.max(ya, yb), C.slab, yb > ya ? '+x' : '-x', { thick: 0.4 })
   }
-  // Deux catapultes dans la rue : elles déposent toujours au milieu du toit, quelle que soit la vitesse d'arrivée
-  pads.push({ x: 34, y: 0, z: 24, r: 2, power: 20, fling: 8.6 }, { x: 62, y: 0, z: 24, r: 2, power: 20.6, fling: 8.6 })
+  // Le garage, la montée, et le tremplin au bord de l'immeuble : la bande donne toujours l'élan qu'il faut
+  const { x0, x1, z0, z1, top } = ANNEX
+  add('ramp', [x0, x1], [z0 - 5, z0 + 5], 5, top - 1, C.wood, '+z', { plain: true })
+  add('ramp', [x0, x1], [z0 + 5, z0 + 10], top - 1, top, C.wood, '+z', { plain: true })
+  add('kick', [x0 + 0.6, x1 - 0.6], [z1 - 4.5, z1], top, top + 1.9, C.coral, '+z', { pow: 1.5 })
+  boosts.push({ x0: x0 + 1.4, x1: x1 - 1.4, z0: z0 - 8, z1: z0 - 5, y: 5, dir: '+z', speed: 13 }, { x0: x0 + 1.4, x1: x1 - 1.4, z0: z0 + 10, z1: z1 - 0.2, y: top + 0.8, dir: '+z', speed: 21.5 })
+  // Le saut au-dessus du pont
+  add('kick', [35.3, 38.5], [36.2, 41.4], r1, r1 + 1.3, C.coral, '+x', { pow: 1.5 })
+  boosts.push({ x0: 30.2, x1: 37, z0: 36.8, z1: 40.8, y: r1 + 0.6, dir: '+x', speed: 22 })
   // Passerelles au-dessus des ruelles
   deck(26.2, 29.8, 36, 44, r0, r1); deck(70.2, 73.8, 37, 42.5, r2, r3)
   buildings.slice(0, 6).forEach((b, i) => {
@@ -193,6 +210,10 @@ block(68, 90, -14, 16, 15, 20)
 building(50, 74, -57, -43, 6, 13)
 building(82, 108, -56, -34, 6, 17)
 building(-90, -66, -57, -42, 6, 11)
+
+// Derrière le garage : deux terrasses, sous la montée puis sous le tremplin
+building(ANNEX.x0, ANNEX.x1, ANNEX.z0, ANNEX.z0 + 10, 0, 5); building(ANNEX.x0, ANNEX.x1, ANNEX.z0 + 10, ANNEX.z1, 0, ANNEX.top)
+for (const b of buildings.slice(-2)) Object.assign(b, { bare: true, plain: true })
 
 // Le quartier de la méga rampe : gratte-ciel de départ, terrasses sous la piste, tours voisines.
 {
@@ -346,6 +367,8 @@ export const SNAKE = {
   const a = toHall(HOOP.x - 2, 61), b = toHall(HOOP.x + 2, 54)
   boosts.push({ x0: a.x, x1: b.x, z0: a.z, z1: b.z, y: HALL.floor, dir: '-x', speed: 17 })
 }
+// Le métro (voir subway-ground.ts)
+subwayWorks(add, boosts, C.coral, C.concrete)
 // Piles sous la réception et le pont
 export const pillars: { x: number; z: number; top: number }[] = []
 for (const z of [28, 38, 48, 58]) for (const x of [MEGA.x - 3.6, MEGA.x + 3.6]) pillars.push({ x, z, top: 10 - ((z - 25) / 41) * 5.5 - 0.8 })
@@ -400,10 +423,10 @@ export const GRAVES = [{ x: -14, z: 90 }, { x: -20, z: 90 }, { x: -8, z: 90 }, {
 for (const g of GRAVES) obstacle(g.x, g.z, 1.1, 0.25, 2.6)
 
 /** Obstacles ronds : troncs et lampadaires. */
-export interface Post { x: number; z: number; y: number; r: number; kind: 'tree' | 'lamp' | 'palm'; scale: number }
+export interface Post { x: number; z: number; y: number; r: number; kind: 'tree' | 'lamp' | 'palm' | 'pine' | 'mast'; scale: number }
 export const posts: Post[] = []
 for (const x of [-42, -10, 12, 40, 78]) posts.push({ x, z: -21.5, y: 6, r: 0.12, kind: 'lamp', scale: 1 })
-for (const x of [-70, -30, 25, 45, 66]) posts.push({ x, z: 20, y: 0, r: 0.12, kind: 'lamp', scale: 1 })
+for (const x of [-70, -30, 20.8, 45, 66]) posts.push({ x, z: 20, y: 0, r: 0.12, kind: 'lamp', scale: 1 })
 for (const [x, z] of planters) posts.push({ x, z, y: 6.6, r: 0.2, kind: 'tree', scale: 0.62 })
 {
   const rnd = seeded(7)
@@ -452,6 +475,11 @@ for (let i = posts.length - 1; i >= 0; i--) {
   if (kind === 'tree' && x > -110 && x < -86 && z > 20 && z < 262 && (z < BORE.z0 + 2 || z > BORE.z1 - 2)) posts.splice(i, 1)
 }
 
+// Ni à travers le ruban arc-en-ciel
+for (let i = posts.length - 1; i >= 0; i--) if (posts[i].kind === 'tree' && shadesRoad(posts[i].x, posts[i].z, posts[i].y + 6.2 * posts[i].scale, 1.8 * posts[i].scale)) posts.splice(i, 1)
+
+for (let i = posts.length - 1; i >= 0; i--) if (posts[i].kind === 'tree' && subwayClear(posts[i].x, posts[i].z)) posts.splice(i, 1)
+
 // L'île (dessinée dans island.ts) : le long-cou endormi, la porte, les palmiers
 {
   const { x, z0, z1, z2, half, top } = SLEEPER
@@ -468,6 +496,21 @@ for (let i = posts.length - 1; i >= 0; i--) {
     posts.push({ x: px, z: pz, y, r: 0.24, kind: 'palm', scale: 0.8 + rnd() * 0.6 }); made++
   }
 }
+
+// Rien devant l'écran au dos du grand immeuble de la place
+for (let i = posts.length - 1; i >= 0; i--) if (posts[i].kind === 'tree' && posts[i].x > 52 && posts[i].x < 72 && posts[i].z > -76 && posts[i].z < -57) posts.splice(i, 1)
+// Le versant enneigé (dessiné dans snow.ts) : ses sapins remplacent les arbres du sommet nord, et l'entrée du col est dégagée
+for (let i = posts.length - 1; i >= 0; i--) {
+  const { x, z, kind } = posts[i]
+  if (kind === 'tree' && (z < SNOW.line || (z < -171 && x > 20 && x < 40))) posts.splice(i, 1)
+}
+posts.push(...pines)
+for (const k of LIFT.pylons) {
+  const x = LIFT.a.x + (LIFT.b.x - LIFT.a.x) * k + LIFT.gap / 2, z = LIFT.a.z + (LIFT.b.z - LIFT.a.z) * k
+  posts.push({ x, z, y: terrainHeight(x, z), r: 0.35, kind: 'mast', scale: 1 })
+}
+obstacle(CABIN.x, CABIN.z, 3.6, 2.8, 4)
+obstacle(YETI.x, YETI.z, 1.7, 1.5, 5)
 
 // Lampadaires de la salle d'arcade
 for (const [x, z] of [[112, 48], [154, 60], [194, 60], [194, 2], [114, 90], [114, 4]]) posts.push({ ...toHall(x, z), y: HALL.floor, r: 0.12, kind: 'lamp', scale: 1 })
@@ -487,4 +530,7 @@ export const spawns: Spawn[] = [
   { name: '88', x: -88, z: 26.9, yaw: Math.PI / 2 },
   { name: 'The loop', x: -54, z: -27, yaw: 0 },
   { name: 'The roof gap', x: 30, z: -58, yaw: 0 },
+  { name: 'The snow', x: 30, z: -200, yaw: Math.PI },
+  { name: 'The subway', x: -65, z: 14, yaw: Math.PI },
+  { name: 'Rainbow road', x: 78, z: -57, yaw: Math.PI },
 ]

@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import { clamp, lerp, seeded, smoothstep } from './math'
+import { shadesRoad } from './rainbow-ground'
+import { SNOW } from './snow-ground'
 import { TERRAIN, terrainHeight } from './terrain'
 
 /**
@@ -26,13 +28,13 @@ export function farHeight(x: number, z: number) {
 
 /** Vrai si une tour peut être plantée là : sur du plat, hors de la map et au sec. */
 export const buildable = (x: number, z: number, r: number) =>
-  (Math.abs(x) > 150 + r || z < TERRAIN.z0) && inland(x, z) > r + 4 && farHeight(x, z) < 12
+  (Math.abs(x) > 150 + r || z < TERRAIN.z0) && inland(x, z) > r + 4 && farHeight(x, z) < 12 && !shadesRoad(x, z, 1e3, 27)
 
 const RINGS = [0, 3, 7, 13, 21, 31, 44, 60, 80, 105, 136, 175, 225, 290, 370, 470, 600]
 
 /** La jupe du terrain : son bord est repris point par point, puis étiré vers l'extérieur. Aucune fente possible. */
 export function outskirts(ground: THREE.Material) {
-  const { x0, x1, z0, z1 } = TERRAIN
+  const { x0, x1, z1 } = TERRAIN, z0 = SNOW.z0
   // Le tour du terrain : [x, z, direction vers l'extérieur]
   const rim: [number, number, number, number][] = []
   const corner = (x: number, z: number, from: number) => { for (let i = 1; i < 14; i++) { const a = from + (i / 14) * (Math.PI / 2); rim.push([x, z, Math.cos(a), Math.sin(a)]) } }

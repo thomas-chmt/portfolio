@@ -16,11 +16,18 @@ import { crazyStuff } from './crazy'
 import { easterEggs } from './easter'
 import { seeded } from './math'
 import { roadAt } from './pass'
+import { fakeTunnel } from './fake'
 import { outskirts } from './outskirts'
+import { snowPaint, stitchNormals } from './snow'
+import { SNOW } from './snow-ground'
+import { inTunnel, MOUTHS, roadUnder, TUBE } from './rainbow-ground'
 import { canvasTexture } from './texture'
 import { isRound, profilePoints, solidHeight, type Solid } from './solids'
 import { heights, inPit, terrainGrid, terrainHeight, TERRAIN, trail, trailAt, trailDist } from './terrain'
 
+
+/** Vrai dans un des tunnels de la route arc-en-ciel : il n'y pleut pas. */
+const covered = (p: THREE.Vector3) => { const r = roadUnder(p.x, p.z); return !!r && inTunnel(r.s) && p.y < r.y + 9 }
 
 function terrainMesh() {
   const { NX, NZ } = terrainGrid
@@ -48,16 +55,24 @@ function terrainMesh() {
   g.setAttribute('color', new THREE.BufferAttribute(col, 3))
   g.setIndex(new THREE.BufferAttribute(idx, 1))
   g.computeVertexNormals()
+  stitchNormals(g.attributes.normal)
   g.setAttribute('trailDist', new THREE.BufferAttribute(trailDist, 1))
   const ground = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })
   // Piste dessinée au pixel : terre et bord irrégulier.
   ground.onBeforeCompile = (sh) => {
+    sh.uniforms.mouths = { value: MOUTHS.map((m) => new THREE.Vector4(m.x, m.y, m.z, m.yaw)) }
+    sh.uniforms.mouthDepth = { value: MOUTHS.map((m) => new THREE.Vector2(m.depth + 9, m.slope)) }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float trailDist; varying float vTrail; varying vec3 vGround;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTrail = trailDist; vGround = position;')
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vTrail; varying vec3 vGround;')
+      .replace('#include <common>', '#include <common>\nvarying float vTrail; varying vec3 vGround; uniform vec4 mouths[4]; uniform vec2 mouthDepth[4];')
       .replace('#include <color_fragment>', `#include <color_fragment>
+        // Les bouches des tunnels de la route arc-en-ciel sont percées ici
+        for (int i = 0; i < 4; i++) {
+          vec3 q = vGround - mouths[i].xyz; float far = q.x * sin(mouths[i].w) + q.z * cos(mouths[i].w), side = q.x * cos(mouths[i].w) - q.z * sin(mouths[i].w); q.y -= far * mouthDepth[i].y;
+          if (far > -1. && far < mouthDepth[i].x && abs(side) < ${(TUBE.half + 1).toFixed(1)} && q.y > -1. && q.y < ${(TUBE.height + 1).toFixed(1)}) discard;
+        }
         float wob = sin(vGround.x * .9) * .09 + sin(vGround.z * 1.3 + vGround.x) * .07;
         float d = vTrail + wob;
         vec3 earth = mix(vec3(.085, .07, .16), vec3(.05, .04, .1), smoothstep(2.05, 2.15, d));
@@ -79,6 +94,7 @@ function terrainMesh() {
         vec2 av = abs(fract(vGround.xz / vec2(46., 58.)) - .5), aw = fwidth(vGround.xz) / vec2(46., 58.);
         vec2 lane = 1. - smoothstep(vec2(.012), vec2(.012) + aw * 1.5, abs(av - .47));
         totalEmissiveRadiance += (vec3(1., .35, .16) * lane.x + vec3(.12, .7, 1.) * lane.y) * away * .7;`)
+    snowPaint(sh)
   }
   // Découpé en bandes qui partagent les mêmes sommets : seules celles à l'écran sont dessinées.
   const group = new THREE.Group(), rows = NZ - 1, per = (NX - 1) * 6, step = 89
@@ -315,8 +331,11 @@ function props() {
     const x = -112 + rnd() * 224, z = -185 + rnd() * 295
     if (!(z < -63 || (z > -15 && (Math.abs(x) > 96 || z > 96)))) continue
     if (z < -63 && trailAt(x, z).dist < 3.8) continue
+    const lane = z < -63 && roadUnder(x, z)
+    if (lane && !inTunnel(lane.s, -8)) continue
     if (z > 0 && x > RUN.x0 - 1.5 && x < RUN.x1 + 1.5) continue // la réception de la méga rampe reste propre
     const p = { x, z, y: terrainHeight(x, z), r: 0, kind: 'tree' as const, scale: 0.6 + rnd() }
+    if (z < SNOW.line) p.scale = 0 // la neige recouvre tout
     ;(tufts.length % 6 ? tufts : rnd() < 0.5 ? rocks : tufts).push(p)
     if (rocks.length > 90) break
   }
@@ -480,7 +499,7 @@ function decals() {
   }
   tag([['bolt', CORAL], ['bike', CREAM], ['bolt', CORAL]], -30, 12)
   tag([['up', YELLOW], ['up', YELLOW]], 15, 8)
-  tag([['eye', TEAL], ['hand', YELLOW], ['heart', CORAL]], -75, 12)
+  group.add(fakeTunnel())
   return mergeStatic(group)
 }
 
@@ -554,8 +573,8 @@ export function buildScene(renderer: THREE.WebGLRenderer) {
     setBlast(f: (x: number, z: number) => void) { onBlast = f },
     tick(t: number, dt: number, bike: THREE.Vector3, eye: THREE.Vector3) {
       stack.tick(t, bike); eggs.tick(t); crazy.tick(t); works.tick(t); big.tick(t, dt, bike); port.tick(t, dt, bike); holos.tick(t); screens.tick(t); games.tick(t, dt, bike, onGame)
-      // Il ne pleut pas sous un pont ni dans le tunnel.
-      city.tick(t, ceilingHeight(eye.x, eye.z, eye.y) === Infinity)
+      // Il ne pleut pas sous un pont ni dans le tunnel ; au nord du sommet, il neige.
+      city.tick(t, ceilingHeight(eye.x, eye.z, eye.y) === Infinity && eye.z > SNOW.line - 9 && !covered(eye))
     },
     /** L'ombre suit le vélo, calée sur une grille pour ne pas scintiller. */
     follow(p: THREE.Vector3) {

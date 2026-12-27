@@ -63,7 +63,7 @@ export class Riders {
       p.airTime = p.grounded ? 0 : p.airTime + dt; p.clearance = p.grounded ? 0 : 1
       p.crashed = f & FLAG.crashed ? 1 : 0
       if (!was && p.crashed) { const q = r.track[Math.max(0, r.track.length - 3)].s; p.crashInfo = { vx: Math.sin(q[3]) * q[6], vy: 0, vz: Math.cos(q[3]) * q[6], wall: false } }
-      b.model.munching = !!(f & FLAG.munching)
+      b.model.munching = !!(f & FLAG.munching); b.model.racing = !!(f & FLAG.driving)
       pos.set(s[0], s[1], s[2])
       b.model.update(p, pos, !!(f & FLAG.pedalling), dt, me)
       // Au départ tout le monde est au même endroit : celui qui est pile sur nous s'efface
@@ -90,7 +90,7 @@ function at({ track }: Remote, t: number): State {
   let i = track.length - 1
   while (i > 0 && track[i - 1].t > t) i--
   const b = track[i], a = track[i - 1]
-  if (!a || t >= b.t || Math.hypot(b.s[0] - a.s[0], b.s[2] - a.s[2]) > 12) return b.s // arrêté, ou téléporté
+  if (!a || t >= b.t || Math.hypot(b.s[0] - a.s[0], b.s[2] - a.s[2]) > (b.s[8] & FLAG.driving ? 26 : 12)) return b.s // arrêté, ou téléporté
   const k = clamp((t - a.t) / (b.t - a.t), 0, 1)
   return b.s.map((v, j) => (j === 8 ? (k < 0.5 ? a.s[j] : v) : j === 3 || j === 4 ? a.s[j] + wrapAngle(v - a.s[j]) * k : lerp(a.s[j], v, k)))
 }

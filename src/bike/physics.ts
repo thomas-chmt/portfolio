@@ -1,6 +1,7 @@
 import type { Input } from '../input'
 import { clamp, damp, wrapAngle } from '../world/math'
 import { boosts, KAIJU, LOOP, loopPoint, pads, PORTALS } from '../world/layout'
+import { glideAt } from '../world/snow-ground'
 import { inSea, QUAY, terrainHeight, WATER } from '../world/terrain'
 import { BOUNDS, ceilingHeight, groundHeight, HEAD, hitsPost } from '../world/world'
 
@@ -72,6 +73,9 @@ export class BikePhysics {
   /** Dans le labyrinthe, c'est lui qui conduit : le vélo suit les couloirs au lieu de rouler librement. */
   rail: ((dt: number, input: Input) => void) | null = null
 
+  /** Sur la neige et la glace : écart entre le cap du vélo et sa trajectoire. Toujours 0 ailleurs. */
+  slip = 0
+
   /** Angle dans le looping, ou -1 quand on n'y est pas. */
   loop = -1
   private loopX = 0
@@ -99,6 +103,7 @@ export class BikePhysics {
     this.loop = -1
     this.boosting = this.boat = false
     this.sliding = 0
+    this.slip = 0
     this.grounded = true
     this.safe = { x, y: this.y, z, yaw }
     this.safeTimer = 0
@@ -210,8 +215,9 @@ export class BikePhysics {
     if (this.grounded) {
       // Une partie de la vitesse est déjà verticale si on décolle d'un tremplin.
       const h = Math.sign(this.speed) * Math.sqrt(Math.max(0, this.speed ** 2 - Math.min(this.vy ** 2, this.speed ** 2 * 0.8)))
-      this.vx = Math.sin(this.yaw) * h
-      this.vz = Math.cos(this.yaw) * h
+      this.vx = Math.sin(this.yaw - this.slip) * h
+      this.vz = Math.cos(this.yaw - this.slip) * h
+      this.slip = 0
       this.airTime = this.spin = this.flip = this.spinVel = this.flipVel = 0
       this.flipArmed = { forward: false, back: false }
     }
@@ -234,7 +240,7 @@ export class BikePhysics {
     const roll = (T.rolling + (!input.forward && !input.back && Math.abs(this.speed) < 0.6 ? 6 : 0)) * dt
     this.speed = Math.abs(this.speed) < roll ? 0 : this.speed - Math.sign(this.speed) * roll
 
-    this.turn(dt)
+    const snowy = this.glide(dt, input, this.turn(dt))
 
     // Près du bord du monde, le vélo tourne de lui-même vers le centre.
     if (Math.abs(this.x) > BOUNDS.x - 7 || this.z < BOUNDS.z0 + 5 || this.z > BOUNDS.z1 - 7) {
@@ -244,7 +250,7 @@ export class BikePhysics {
 
     const oldGround = groundHeight(this.x, this.z, this.y), oldZ = this.z
     const d = this.speed * Math.cos(slope) * dt
-    const result = this.move(Math.sin(this.yaw) * d, Math.cos(this.yaw) * d)
+    const result = this.move(Math.sin(this.yaw - this.slip) * d, Math.cos(this.yaw - this.slip) * d)
     if (result !== 'free') this.hitWall(result, dt)
     if (this.crashed > 0) return
 
@@ -275,10 +281,20 @@ export class BikePhysics {
     if (this.grounded) this.specials(oldZ)
 
     this.safeTimer += dt
-    if (this.safeTimer > 2 && this.grounded && Math.abs(slope) < 0.12) {
+    if (this.safeTimer > (snowy ? 0.7 : 2) && this.grounded && Math.abs(slope) < (snowy ? 0.8 : 0.12)) {
       this.safeTimer = 0
       this.safe = { x: this.x, y: this.y, z: this.z, yaw: this.yaw }
     }
+  }
+
+  /** La neige : moins de frottement, moins de frein, et la trajectoire suit le guidon avec un temps de retard. */
+  private glide(dt: number, input: Input, turned: number) {
+    const g = glideAt(this.x, this.z)
+    if (!g) { this.slip = 0; return false }
+    const v = this.speed, way = Math.sign(v)
+    if (Math.abs(v) > 0.6) this.speed += way * (g.drag * v * v + g.roll + (input.back && v > 0.3 ? g.brake : 0)) * dt
+    this.slip = clamp((this.slip + turned) * Math.exp(-g.hold * dt), -1, 1)
+    return true
   }
 
   /** À l'eau : le vélo devient catamaran et garde son élan. */
@@ -392,7 +408,6 @@ export class BikePhysics {
     }
     for (const p of pads) {
       if (Math.abs(p.y - this.y) < 1.5 && (p.x - this.x) ** 2 + (p.z - this.z) ** 2 < p.r * p.r) {
-        if (p.fling) { this.yaw = 0; this.speed = p.fling }
         this.takeOff(p.power)
         this.y += 0.05
         this.compress = 1

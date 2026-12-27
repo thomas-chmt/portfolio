@@ -25,6 +25,8 @@ const SCREENS: Screen[] = [
   hall({ x: 151.8, y: 5.7, z: PARK.road, ry: -Math.PI / 2, w: 11.6, h: 4.8, ground: 0 }),
   hall({ x: 168, y: 5, z: -11.76, ry: 0, w: 17, h: 4.8, ground: 0 }),
   hall({ x: RACK.x, y: 3.2, z: RACK.z - 0.76, ry: Math.PI, w: 11.6, h: 5.4, ground: 0 }),
+  // Le grand immeuble de la place, l'ancienne arcade : ce site en façade, la boîte à outils derrière
+  { x: mid(8)[0], y: 10.6, z: b[8].z1 + 0.12, ry: 0, w: 19, h: 7, ground: 6, far: 10, near: 11 }, { x: mid(8)[0], y: 9.6, z: b[8].z0 - 0.12, ry: Math.PI, w: 13, h: 5, ground: 6, far: 6, near: 7 },
 ]
 /** Un panneau néon par quartier. */
 const SIGNS: { text: string; icon: Icon; color: string; x: number; y: number; z: number; ry: number; w: number; h: number }[] = [
@@ -81,8 +83,14 @@ export function projectScreens() {
       g.addColorStop(0, p.accent + '38'); g.addColorStop(1, p.accent + '00'); c.fillStyle = g; c.fillRect(0, 0, W, H)
       const left = H * 0.98, room = W - left - H * 0.12
       c.textBaseline = 'alphabetic'
-      c.fillStyle = p.accent; fit(c, p.name, bungee, H * 0.25, room); c.fillText(p.name, left, H * 0.53)
-      c.fillStyle = '#b9d6e2'; fit(c, p.tag, chakra, H * 0.115, room); c.fillText(p.tag, left, H * 0.71)
+      if (p.lines) {
+        c.fillStyle = p.accent; fit(c, p.name, bungee, H * 0.2, room); c.fillText(p.name, left, H * 0.29)
+        c.fillStyle = '#d8f7ff'; p.lines.forEach((l, i) => { fit(c, l, chakra, H * 0.085, room); c.fillText(l, left, H * (0.45 + i * 0.125)) })
+        c.fillStyle = '#f4e52e'; fit(c, p.tag, chakra, H * 0.085, room); c.fillText(p.tag, left, H * 0.87)
+      } else {
+        c.fillStyle = p.accent; fit(c, p.name, bungee, H * 0.25, room); c.fillText(p.name, left, H * 0.53)
+        c.fillStyle = '#b9d6e2'; fit(c, p.tag, chakra, H * 0.115, room); c.fillText(p.tag, left, H * 0.71)
+      }
       c.strokeStyle = p.accent; c.lineWidth = 8; c.strokeRect(4, 4, W - 8, H - 8)
       art(p, c, H * 0.5, H / 2, H * 0.36, () => { map.needsUpdate = true })
     })

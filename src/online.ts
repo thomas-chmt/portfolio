@@ -8,7 +8,9 @@ const EVERY = 100, ALIVE = 20_000, ROOMS = 10
 /** Un onglet caché plus longtemps que ça quitte la map. */
 const AWAY = 45_000
 
-export const FLAG = { grounded: 1, boat: 2, munching: 4, crashed: 8, loop: 16, pedalling: 32, sliding: 64 }
+export const FLAG = { grounded: 1, boat: 2, munching: 4, crashed: 8, loop: 16, pedalling: 32, sliding: 64, driving: 512 }
+/** Sur la route arc-en-ciel, le tour en cours tient sur trois bits. */
+export const LAP_BIT = 10
 /** Un rider attend un adversaire à ce jeu (dossier de public/games). */
 export const WAITING: Record<string, number> = { 'connect-4': 128, 'sus-ball': 256 }
 /** x, y, z, cap, tangage, roulis, vitesse, guidon, drapeaux, points. */
@@ -21,6 +23,8 @@ export interface Remote { id: number; color: number; track: { t: number; s: Stat
 export class Online {
   readonly riders = new Map<number, Remote>()
   onCount: (n: number) => void = () => {}
+  /** Une course part dans `ms` entre ces riders. */
+  onRace: (ms: number, ids: number[], me: number) => void = () => {}
   private ws: WebSocket | null = null
   private me = 0
   private room = 1
@@ -83,7 +87,7 @@ export class Online {
     if (kind === 'hi') { this.riders.clear(); this.me = a; this.wait = 2000; for (const r of b) this.put(r); this.push() }
     else if (kind === 'at') for (const r of a) this.put(r)
     else if (kind === 'bye') this.riders.delete(a)
-    else return
+    else { if (kind === 'race') this.onRace(a, b, this.me); return }
     this.tell(this.riders.size + 1)
   }
 
@@ -110,6 +114,10 @@ export class Online {
     this.last = JSON.stringify(s)
     this.push()
   }
+  /** Les autres pilotes sur la route arc-en-ciel. */
+  drivers() {
+    return [...this.riders.values()].map((r) => ({ id: r.id, s: r.track[r.track.length - 1].s })).filter((r) => r.s[8] & FLAG.driving).map(({ id, s }) => ({ id, lap: s[8] >> LAP_BIT, x: s[0], z: s[2] }))
+  }
   /** Le jeu auquel un autre rider attend quelqu'un. */
   invite() {
     for (const { track } of this.riders.values()) {
@@ -128,12 +136,12 @@ export class Online {
   }
 
   /** À appeler à chaque image : n'envoie que ce qui a changé, dix fois par seconde au plus. */
-  send(p: BikePhysics, munching: boolean, pedalling: boolean, points: number) {
+  send(p: BikePhysics, munching: boolean, pedalling: boolean, points: number, lap = -1) {
     const now = performance.now()
     if (!this.me || this.ws?.readyState !== 1 || now - this.sent < EVERY) return
     const F = FLAG, r = (v: number) => Math.round(v * 100) / 100
     const flags = (p.grounded ? F.grounded : 0) | (p.boat ? F.boat : 0) | (munching ? F.munching : 0) | (p.crashed > 0 ? F.crashed : 0)
-      | (p.loop >= 0 ? F.loop : 0) | (pedalling ? F.pedalling : 0) | (p.sliding > 0 ? F.sliding : 0) | this.waiting
+      | (p.loop >= 0 ? F.loop : 0) | (pedalling ? F.pedalling : 0) | (p.sliding > 0 ? F.sliding : 0) | this.waiting | (lap < 0 ? 0 : F.driving | (lap << LAP_BIT))
     const speed = p.grounded ? p.speed : Math.hypot(p.vx, p.vz)
     const text = JSON.stringify([r(p.x), r(p.y), r(p.z), r(p.yaw), r(p.pitch), r(p.lean), r(speed), r(p.steer), flags, points])
     if (text === this.last) return
