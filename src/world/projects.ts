@@ -6,7 +6,7 @@ import { drawIcon, type Icon } from './icons'
 import { glow, glowMat } from './neon'
 import { canvasTexture } from './texture'
 
-interface Screen { x: number; y: number; z: number; ry: number; w: number; h: number; /** Hauteur du sol devant l'écran. */ ground: number; /** Distance de lecture. */ far?: number }
+interface Screen { x: number; y: number; z: number; ry: number; w: number; h: number; /** Hauteur du sol devant l'écran. */ ground: number; /** Distance de lecture. */ far?: number; /** Rayon de la zone de lecture. */ near?: number }
 const mid = (i: number): [number, number] => [(b[i].x0 + b[i].x1) / 2, (b[i].z0 + b[i].z1) / 2]
 const street = (i: number, y: number, w: number, h: number): Screen => ({ x: b[i].x0 - 0.12, y, z: mid(i)[1], ry: -Math.PI / 2, w, h, ground: 0 })
 /** Un écran de la salle d'arcade, donné dans le plan de la salle. */
@@ -17,7 +17,9 @@ const SCREENS: Screen[] = [
   // Et plus loin dans le quartier, de part et d'autre de l'avenue sous le pont
   { x: b[1].x1 + 0.12, y: 4.4, z: mid(1)[1], ry: Math.PI / 2, w: 13, h: 5.6, ground: 0 }, street(5, 4, 13, 5),
   // Le port : la donnée, chaque projet sur sa pile de conteneurs
-  ...[[64.6, 195.84], [85.6, 195.84], [-42.4, 194.84], [-19.4, 192.84], [-77.4, 192.84]].map(([x, z]) => ({ x, y: 2.7, z, ry: Math.PI, w: 11.6, h: 4.6, ground: 0 })),
+  ...[[64.6, 195.84], [85.6, 195.84], [-42.4, 194.84], [-19.4, 192.84]].map(([x, z]) => ({ x, y: 2.7, z, ry: Math.PI, w: 11.6, h: 4.6, ground: 0 })),
+  // Celui-ci se cherche : une impasse du labyrinthe. Zone courte, pour que la fiche ne traverse pas les murs
+  { x: -66.72, y: 1.3, z: 203.1, ry: -Math.PI / 2, w: 5.1, h: 2.1, ground: 0, far: 6, near: 4.8 },
   // La salle d'arcade, sous la ville : panneau de basket, flanc du serpent, fenêtre entre deux tuyaux, socle du Puissance 4
   hall({ x: HOOP.x, y: 8.1, z: HOOP.board - 0.04, ry: Math.PI, w: 14.6, h: 7.8, ground: 0, far: 33 }),
   hall({ x: 151.8, y: 5.7, z: PARK.road, ry: -Math.PI / 2, w: 11.6, h: 4.8, ground: 0 }),
@@ -33,7 +35,7 @@ const SIGNS: { text: string; icon: Icon; color: string; x: number; y: number; z:
   { text: 'DATA DOCK', icon: 'fish', color: '#19e0ff', x: 4, y: HALL.floor + 9.4, z: HALL.z1 - 0.12, ry: Math.PI, w: 11.6, h: 2 },
 ]
 const areas = [
-  ...SCREENS.map((s, i) => ({ project: projects[i], x: s.x + Math.sin(s.ry) * (s.far ?? 8), z: s.z + Math.cos(s.ry) * (s.far ?? 8), y: s.ground, r: 9, screen: s as Screen | null })),
+  ...SCREENS.map((s, i) => ({ project: projects[i], x: s.x + Math.sin(s.ry) * (s.far ?? 8), z: s.z + Math.cos(s.ry) * (s.far ?? 8), y: s.ground, r: s.near ?? 9, screen: s as Screen | null })),
   ...GRAVES.map((g, i) => ({ project: graves[i] as Project, x: g.x, z: g.z - 2, y: 0, r: 2.9, screen: null })),
 ]
 /** Le projet devant lequel se trouve le vélo, et son écran si c'en est un. */
@@ -72,7 +74,7 @@ const bungee = (px: number) => `${px}px Bungee`, chakra = (px: number) => `600 $
 export function projectScreens() {
   const group = new THREE.Group(), time = { value: 0 }
   SCREENS.forEach((s, i) => {
-    const p = projects[i], W = Math.round(s.w * 72), H = Math.round(s.h * 72)
+    const p = projects[i], k = Math.max(72, 800 / s.w), W = Math.round(s.w * k), H = Math.round(s.h * k)
     const map: THREE.CanvasTexture = canvasTexture(W, H, (c) => {
       c.fillStyle = '#080a14'; c.fillRect(0, 0, W, H)
       const g = c.createRadialGradient(H * 0.5, H / 2, 0, H * 0.5, H / 2, W * 0.75)
