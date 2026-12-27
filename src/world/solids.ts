@@ -7,7 +7,7 @@ export type Dir = '+x' | '-x' | '+z' | '-z'
  * `dir` est la direction dans laquelle le profil monte.
  */
 export interface Solid {
-  kind: 'box' | 'ramp' | 'stairs' | 'kick' | 'roller'
+  kind: 'box' | 'ramp' | 'stairs' | 'kick' | 'roller' | 'bowl' | 'mound'
   x0: number
   x1: number
   z0: number
@@ -28,6 +28,41 @@ export interface Solid {
   thick?: number
   /** Pas de liseré néon. */
   plain?: boolean
+  /** Bowl et butte : longueur de la courbe, arrondi du fond (ou du sommet), largeur de la plateforme (bowl), profondeur du cratère (butte). */
+  run?: number
+  round?: number
+  deck?: number
+  crater?: number
+}
+
+/** Bowl et butte se lisent en distance à un rectangle arrondi : le fond du bowl, le sommet de la butte. */
+export const isRound = (s: Solid) => s.kind === 'bowl' || s.kind === 'mound'
+function core(s: Solid) {
+  const r = s.round ?? 0, m = (s.run ?? 0) + (s.deck ?? 0) + r
+  let { x0, x1 } = s
+  // Un bowl est fermé du côté `dir` (+x ou -x) et ouvert en face : son fond continue au-delà de la bouche
+  if (s.kind === 'bowl') { if (s.dir === '-x') x1 += m + 1; else x0 -= m + 1 }
+  return { cx: (x0 + x1) / 2, cz: (s.z0 + s.z1) / 2, ex: Math.max(0, (x1 - x0) / 2 - m), ez: Math.max(0, (s.z1 - s.z0) / 2 - m), r }
+}
+function roundHeight(s: Solid, x: number, z: number): number {
+  const c = core(s), h = s.top - s.base, run = s.run ?? 1
+  const d = Math.hypot(Math.max(0, Math.abs(x - c.cx) - c.ex), Math.max(0, Math.abs(z - c.cz) - c.ez)) - c.r
+  if (s.kind === 'bowl') {
+    // Les deux bras descendent jusqu'au sol vers la bouche : on y monte en roulant, et rien n'arrête une trajectoire
+    const arm = clamp((s.dir === '-x' ? s.x1 - x : x - s.x0) / 8, 0, 1)
+    return s.base + h * arm * clamp(d / run, 0, 1) ** (s.pow ?? 2)
+  }
+  return d > 0 ? s.base + h * clamp(1 - d / run, 0, 1) ** (s.pow ?? 1.5) : s.top - (s.crater ?? 0) * clamp(-d / 0.9, 0, 1)
+}
+/** Ligne de niveau à la distance `d` du rectangle arrondi, pour les néons. */
+export function contour(s: Solid, d: number): [number, number][] {
+  const { cx, cz, ex, ez, r } = core(s), out: [number, number][] = []
+  for (const [sx, sz, a0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let i = 0; i <= 10; i++) {
+    const a = (a0 + i / 10) * (Math.PI / 2)
+    out.push([cx + sx * ex + Math.cos(a) * (r + d), cz + sz * ez + Math.sin(a) * (r + d)])
+  }
+  out.push(out[0])
+  return out
 }
 
 /** Altitude du dessous du module là où sa surface est à `h`. */
@@ -49,12 +84,15 @@ export function profile(s: Solid, t: number): number {
       return s.base + h * Math.pow(t, s.pow ?? 1.7)
     case 'roller':
       return s.base + h * Math.sin(Math.PI * t) ** 2
+    default:
+      return s.top
   }
 }
 
 export function solidHeight(s: Solid, x: number, z: number): number {
   if (x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) return -Infinity
   if (s.kind === 'box') return s.top
+  if (isRound(s)) return roundHeight(s, x, z)
   let t: number
   if (s.dir === '+x') t = (x - s.x0) / (s.x1 - s.x0)
   else if (s.dir === '-x') t = (s.x1 - x) / (s.x1 - s.x0)

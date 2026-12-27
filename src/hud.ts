@@ -2,6 +2,8 @@ import type { Landing } from './bike/physics'
 import { openGame } from './arcade'
 import type { Project } from './projects'
 import type { Score } from './score'
+import type { Rank } from './online'
+import { PAINT } from './riders'
 
 const $ = (id: string) => document.getElementById(id)!
 const speedEl = $('speed'), trickEl = $('trick'), helpEl = $('help'), placeEl = $('place')
@@ -32,6 +34,26 @@ export const showTrick = (text: string) => pop(trickEl, text)
 export const showPlace = (text: string) => pop(placeEl, text)
 export const showFinale = (text: string) => pop($('finale'), text)
 export const popFinds = (n: number, total: number) => pop(findsEl, `${n}/${total}`)
+/** Combien de riders sont sur la map, soi compris ; rien quand on est seul. */
+export function setOnline(n: number) { const el = $('online'); el.hidden = n < 2; el.textContent = `${n} riders online` }
+let ranked = ''
+/** Le classement des riders connectés : une pastille de leur couleur et leurs points. */
+export function setRanking(list: Rank[]) {
+  const key = JSON.stringify(list)
+  if (key === ranked) return
+  ranked = key
+  const el = $('ranking')
+  el.hidden = !list.length
+  el.replaceChildren(...list.map((r) => {
+    const li = document.createElement('li'), dot = document.createElement('i'), who = document.createElement('span'), pts = document.createElement('b')
+    li.value = r.place; li.classList.toggle('me', r.me)
+    dot.style.background = `#${PAINT[r.color % PAINT.length].toString(16).padStart(6, '0')}`
+    who.textContent = r.me ? 'You' : ''
+    pts.textContent = r.points.toLocaleString('en-US')
+    li.append(dot, who, pts)
+    return li
+  }))
+}
 const cardEl = $('card'), actionsEl = $('card-actions')
 /** Fiche du projet devant lequel on se trouve. */
 export function showCard(p: Project | null) {

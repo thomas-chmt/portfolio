@@ -14,8 +14,10 @@ import { Portals } from './world/portals'
 import { GhostChase } from './world/chase'
 import { projectAt } from './world/projects'
 import { Discoveries, zones } from './world/zones'
-import { describe, onTalkClick, openCard, showTalk, talkCount, popFinds, setFinds, showCard, showFinale, showNote, setScore, setSpeed, showPlace, showTrick, toggleHelp } from './hud'
+import { describe, setOnline, setRanking, onTalkClick, openCard, showTalk, talkCount, popFinds, setFinds, showCard, showFinale, showNote, setScore, setSpeed, showPlace, showTrick, toggleHelp } from './hud'
 import { inGame } from './arcade'
+import { Online } from './online'
+import { Riders } from './riders'
 import { input, listen } from './input'
 import { NeonRenderer } from './render'
 import { spawns } from './world/layout'
@@ -37,7 +39,10 @@ const chase = new ChaseCamera()
 world.scene.add(model.root, model.streak.mesh, model.car.fire)
 const ghost = new GhostChase()
 const portals = new Portals()
-world.scene.add(ghost.group, portals.group)
+const online = new Online(), riders = new Riders()
+world.scene.add(ghost.group, portals.group, riders.group)
+online.onCount = setOnline
+online.start()
 model.onCar = (on) => { sound.timeJump(on); if (on) showTrick('88') }
 const view = new NeonRenderer(renderer, world.scene, chase.camera)
 
@@ -45,7 +50,7 @@ const prev = new THREE.Vector3(), pos = new THREE.Vector3()
 const score = new Score(), finds = new Discoveries()
 let teleported = false
 let project: ReturnType<typeof projectAt> = null
-let acc = 0, helpOpen = false, ridden = 0, time = 0
+let acc = 0, helpOpen = false, ridden = 0, time = 0, rankLeft = 0
 
 /** L'accueil : quelques phrases au départ, une seule fois, tant qu'on reste sur la place. */
 const LINE = 4.6
@@ -197,6 +202,10 @@ function advance(real: number) {
   } else if (reopen > 0 || !iris.hidden) setIris(1 - (reopen = Math.max(0, reopen - dt)) / REOPEN)
   world.follow(pos)
   world.tick((time += dt), dt, pos, chase.camera.position)
+  const points = score.total(finds.count, zones.length)
+  online.send(bike, model.munching, input.forward, points)
+  if ((rankLeft -= dt) <= 0) { rankLeft = 0.5; setRanking(online.ranking(points)) }
+  riders.update(online.riders, pos, time, dt)
   welcome(dt)
   score.update(dt, bike.grounded)
   setScore(score)
@@ -227,4 +236,4 @@ renderer.setAnimationLoop((now) => {
 goTo(0)
 
 // Accès de debug, absent du build de production.
-if (import.meta.env.DEV) Object.assign(window, { game: { ghost, score, finds, sound, bike, model, chase, input, goTo, advance, renderer, world, render: () => view.render() } })
+if (import.meta.env.DEV) Object.assign(window, { game: { online, riders, ghost, score, finds, sound, bike, model, chase, input, goTo, advance, renderer, world, render: () => view.render() } })

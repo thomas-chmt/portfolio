@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { buildings, cars, planters, posts, solids, type Building } from './layout'
+import { buildings, cars, planters, posts, solids, VOLCANO, type Building } from './layout'
 import { glow, HAZE, neonCity, neonEnvironment, NEON } from './neon'
 import { drawIcon, type Icon } from './icons'
 import { holograms } from './holograms'
@@ -14,7 +14,7 @@ import { crazyStuff } from './crazy'
 import { easterEggs } from './easter'
 import { seeded } from './math'
 import { canvasTexture } from './texture'
-import { profilePoints, type Solid } from './solids'
+import { isRound, profilePoints, solidHeight, type Solid } from './solids'
 import { heights, inPit, terrainGrid, terrainHeight, TERRAIN, trail, trailAt, trailDist, PASS_X } from './terrain'
 
 
@@ -86,8 +86,25 @@ function terrainMesh() {
   return group
 }
 
+/** Bowl ou butte : une grille fine, plus claire vers le haut, et les murs extérieurs. */
+function pushRound(s: Solid, pos: number[], col: number[]) {
+  const nx = Math.round((s.x1 - s.x0) * 2), nz = Math.round((s.z1 - s.z0) * 2)
+  const low = new THREE.Color(s.color).multiplyScalar(0.45), high = new THREE.Color(s.color), wall = high.clone().multiplyScalar(0.7), c = new THREE.Color()
+  const at = (i: number, j: number) => { const x = s.x0 + ((s.x1 - s.x0) * i) / nx, z = s.z0 + ((s.z1 - s.z0) * j) / nz; return [x, solidHeight(s, x, z), z] }
+  const push = (v: number[], k: THREE.Color) => { pos.push(...v); col.push(k.r, k.g, k.b) }
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    const q = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)]
+    if (q.every((v) => v[1] < s.base + 0.015)) continue // le fond, c'est le sol peint
+    for (const k of [0, 1, 2, 0, 2, 3]) push(q[k], c.copy(low).lerp(high, (q[k][1] - s.base) / (s.top - s.base)))
+  }
+  const side = (a: number[], b: number[]) => { if (a[1] > s.base + 0.01 || b[1] > s.base + 0.01) for (const v of [a, [a[0], s.base, a[2]], [b[0], s.base, b[2]], a, [b[0], s.base, b[2]], b]) push(v, wall) }
+  for (let i = 0; i < nx; i++) { side(at(i + 1, 0), at(i, 0)); side(at(i, nz), at(i + 1, nz)) }
+  for (let j = 0; j < nz; j++) { side(at(0, j), at(0, j + 1)); side(at(nx, j + 1), at(nx, j)) }
+}
+
 /** Construit le volume d'un module en extrudant son profil. */
 function pushSolid(s: Solid, pos: number[], col: number[]) {
+  if (isRound(s)) return pushRound(s, pos, col)
   const pts = profilePoints(s)
   const alongX = s.dir.endsWith('x'), flip = s.dir[0] === '-'
   const at = (t: number, y: number, side: 0 | 1): [number, number, number] => {
@@ -365,14 +382,16 @@ function decals() {
   // Skatepark : grande fresque
   paint(-90, -6, 28, 86, 0.015, 2048, (c) => {
     c.fillStyle = '#171b30'; c.fillRect(-90, 28, 84, 58)
-    disc(c, -49.5, 50, 17, '#0d4f6b'); disc(c, -49.5, 50, 12.5, '#171b30'); disc(c, -49.5, 50, 10.5, '#7a1a4c')
-    c.fillStyle = '#4a2a86'; c.beginPath(); c.moveTo(-90, 28); c.lineTo(-62, 28); c.lineTo(-90, 58); c.fill()
-    c.fillStyle = '#7a1a4c'; c.beginPath(); c.moveTo(-6, 86); c.lineTo(-40, 86); c.lineTo(-6, 56); c.fill()
-    c.fillStyle = '#0d4f6b'; c.fillRect(-78, 58.6, 56, 8.8)
-    c.strokeStyle = CREAM; c.lineWidth = 0.35; c.strokeRect(-77.2, 59.3, 54.4, 7.4)
-    ring(c, -22, 36, 6, 1.2, '#0d4f6b'); ring(c, -22, 36, 3.4, 1.2, '#4a2a86')
-    for (let x = -50; x <= -42; x += 2.6) chevron(c, x, 38.5, 1, 0, CREAM)
-    for (let x = -68; x <= -60; x += 2.6) chevron(c, x, 50, 1, 0, CREAM)
+    // Une piste ovale relie les deux bowls, avec le sens de la marche
+    c.lineCap = 'round'; c.lineJoin = 'round'
+    const oval = (w: number, color: string) => { c.strokeStyle = color; c.lineWidth = w; c.beginPath(); c.roundRect(-81, 40.5, 64, 21, 9); c.stroke() }
+    c.fillStyle = '#4a2a86'; c.beginPath(); c.moveTo(-6, 86); c.lineTo(-44, 86); c.lineTo(-6, 62); c.fill()
+    c.fillStyle = '#0d4f6b'; c.beginPath(); c.moveTo(-90, 86); c.lineTo(-90, 72); c.lineTo(-58, 86); c.fill()
+    oval(7, '#0d4f6b'); oval(4.6, '#171b30'); oval(2.6, '#7a1a4c')
+    disc(c, VOLCANO.x, VOLCANO.z, 9, '#4a2a86')
+    ring(c, -22, 46, 4.4, 1.1, '#0d4f6b'); ring(c, -22, 46, 2.2, 1.1, '#4a2a86')
+    for (let z = 30; z <= 35; z += 2.4) chevron(c, -50.2, z, 0, 1, CREAM)
+    for (let x = -38; x <= -32; x += 2.6) chevron(c, x, 40.5, -1, 0, CREAM)
   })
 
   // Le port : une pieuvre géante peinte sur le quai, couloirs et zones hachurées

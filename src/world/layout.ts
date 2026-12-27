@@ -66,26 +66,25 @@ add('kick', [-23, -19.5], [-32, -28], 6, 7, C.coral, '+x')
 add('ramp', [-14.5, -9.5], [-32, -28], 6, 7, C.wood, '-x')
 
 // --- Skatepark -------------------------------------------------------------
-add('kick', [-84, -80.6], [30, 72], 0, 2.4, C.teal, '-x', { pow: 2.1 })
-add('box', [-89, -84], [30, 72], 0, 2.4, C.slab)
-add('kick', [-16, -12.6], [34, 72], 0, 2.4, C.teal, '+x', { pow: 2.1 })
-add('box', [-12.6, -8], [34, 72], 0, 2.4, C.slab)
-// Funbox
-add('ramp', [-58, -53], [46, 54], 0, 1.3, C.coral, '+x')
-add('box', [-53, -46], [46, 54], 0, 1.3, C.park)
-add('ramp', [-46, -41], [46, 54], 0, 1.3, C.coral, '-x')
-// Montée et descente dans l'axe de sortie du looping
-add('ramp', [-53, -46], [40, 46], 0, 1.3, C.yellow, '+z')
-add('ramp', [-53, -46], [54, 59], 0, 1.3, C.yellow, '-z')
-// Kicker + réception
-add('kick', [-40, -36.5], [36, 41], 0, 1.2, C.yellow, '+x')
-add('ramp', [-32.2, -26], [35, 42], 0, 1.2, C.wood, '-x')
-// Ligne de bosses
-for (let i = 0; i < 9; i++) add('roller', [-74 + i * 5.4, -68.6 + i * 5.4], [60, 66], 0, 0.75, i % 2 ? C.coral : C.yellow)
-// Ledges et manual pad
-add('box', [-62, -46], [74, 75], 0, 0.45, C.stair)
-add('box', [-40, -24], [77, 78], 0, 0.45, C.stair)
-add('box', [-72, -63], [36, 40], 0, 0.28, C.stair)
+// Deux bowls face à face : on enroule l'un, on traverse, on enroule l'autre, sans jamais s'arrêter.
+add('bowl', [-90, -60], [32, 70], 0, 3, C.teal, '-x', { run: 5, round: 7, deck: 2.5, pow: 2.1 })
+add('bowl', [-30, -8], [30, 62], 0, 2.4, C.coral, '+x', { run: 4, round: 6, deck: 2.2, pow: 2.1 })
+// Le volcan, au milieu du grand bowl : on tourne autour, on saute par-dessus, ou on tombe sur le trampoline du cratère
+export const VOLCANO = { x: -72, z: 51, r: 7.2, top: 1.8, crater: 0.7 }
+add('mound', [VOLCANO.x - VOLCANO.r, VOLCANO.x + VOLCANO.r], [VOLCANO.z - VOLCANO.r, VOLCANO.z + VOLCANO.r], 0, VOLCANO.top, C.yellow, '+x', { run: 4.4, round: 2.8, crater: VOLCANO.crater })
+// La butte centrale, dans l'axe de sortie du looping : elle se prend de tous les côtés
+add('mound', [-60, -40], [35.5, 56.5], 0, 1.7, C.park, '+x', { run: 6.5, round: 1.5 })
+// Ligne de bosses d'un bowl à l'autre
+for (let i = 0; i < 7; i++) add('mound', [-60 + i * 4.3, -55.7 + i * 4.3], [57.2, 62.4], 0, 0.55, i % 2 ? C.coral : C.yellow, '+x', { run: 2.15, pow: 1.4 })
+// La ligne haute : rampe d'accès, plateforme du bowl, passerelle au-dessus du parc, et le saut
+add('ramp', [-80, -66], [70, 74.5], 0, 3, C.wood, '-x')
+add('box', [-86, -80], [70, 74.5], 0, 3, C.slab)
+add('box', [-68, -46], [66, 70], 2.6, 3, C.slab, '+x', { thick: 0.4 })
+add('kick', [-46, -42], [66, 70], 3, 3.9, C.coral, '+x', { pow: 1.6, thick: 0.4 })
+add('ramp', [-36, -20], [64, 72], 0, 3, C.wood, '-x')
+// Ledges
+add('box', [-62, -46], [78, 79], 0, 0.45, C.stair)
+add('box', [-34, -20], [77, 78], 0, 0.45, C.stair)
 
 // --- Méga rampe : on part du toit d'un gratte-ciel, on descend sur des immeubles en terrasses ---
 export const MEGA = { x: -98, w: 4.5, top: 45, lip: 10, gap0: 8, gap1: 25 }
@@ -119,12 +118,13 @@ export function loopPoint(a: number, x = LOOP.x) {
 export const PORTALS = { z: -20, gates: [{ x: -41.5, to: { x: -98, z: -70, yaw: 0 } }, { x: 42, to: { x: -4, z: -171, yaw: 1.3 } }] }
 export interface Pad { x: number; y: number; z: number; r: number; power: number }
 export const pads: Pad[] = [
-  { x: -26, y: 0, z: 8, r: 2, power: 14 }, { x: -34, y: 0, z: 54, r: 2, power: 14 }, { x: -76, y: 0, z: 80, r: 2.2, power: 15 },
+  { x: -26, y: 0, z: 8, r: 2, power: 14 }, { x: VOLCANO.x, y: VOLCANO.top - VOLCANO.crater, z: VOLCANO.z, r: 1.9, power: 13 }, { x: -76, y: 0, z: 80, r: 2.2, power: 15 },
   { x: 8, y: 0, z: 62, r: 2.2, power: 15 }, { x: -55, y: 6, z: -30, r: 2, power: 13 }, { x: 64, y: 0, z: 8, r: 2, power: 14 },
 ]
 export interface Boost { x0: number; x1: number; z0: number; z1: number; y: number; dir: Dir; speed: number }
 export const boosts: Boost[] = [
   { x0: -56, x1: -52, z0: 6, z1: 13, y: 1, dir: '+z', speed: 17 },
+  { x0: -58, x1: -52, z0: 66.4, z1: 69.6, y: 3, dir: '+x', speed: 14 },
   { x0: 28, x1: 32, z0: -44, z1: -38, y: 6, dir: '+z', speed: 18 },
   { x0: 47, x1: 51, z0: 36, z1: 43, y: 0, dir: '+z', speed: 20 },
   // La ligne droite des 88 km/h
@@ -329,6 +329,7 @@ export const SNAKE = {
 // Piles sous la réception et le pont
 export const pillars: { x: number; z: number; top: number }[] = []
 for (const z of [28, 38, 48, 58]) for (const x of [MEGA.x - 3.6, MEGA.x + 3.6]) pillars.push({ x, z, top: 10 - ((z - 25) / 41) * 5.5 - 0.8 })
+for (const x of [-57, -47.5]) for (const z of [66.5, 69.5]) pillars.push({ x, z, top: 2.6 })
 for (const p of pillars) add('box', [p.x - 0.35, p.x + 0.35], [p.z - 0.35, p.z + 0.35], 0, p.top, 0, '+x', { hidden: true })
 for (const z of BRIDGE.pylons) for (const x of [BRIDGE.x0 - 0.9, BRIDGE.x1 + 0.9]) add('box', [x - 0.5, x + 0.5], [z - 0.6, z + 0.6], 0, BRIDGE.mast, 0, '+x', { hidden: true })
 
@@ -421,7 +422,7 @@ export interface Spawn { name: string; x: number; z: number; yaw: number }
 export const spawns: Spawn[] = [
   { name: 'The plaza', x: 0, z: -36, yaw: 0 },
   { name: 'The summit', x: -4, z: -171, yaw: 1.3 },
-  { name: 'The skatepark', x: -66, z: 50, yaw: Math.PI / 2 },
+  { name: 'The skatepark', x: -34, z: 47, yaw: -Math.PI / 2 },
   { name: 'The roof gap', x: 30, z: -58, yaw: 0 },
   { name: 'The mega ramp', x: MEGA.x, z: -65, yaw: 0 },
   { name: 'Bridge and rooftops', x: 47.5, z: 6, yaw: 0 },

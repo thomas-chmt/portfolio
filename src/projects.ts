@@ -38,7 +38,7 @@ const die = (c: C) => { c.strokeStyle = c.fillStyle = '#ff2e74'; c.lineWidth = 0
 /** Dans l'ordre des écrans de world/projects.ts : le studio, le port, puis la salle d'arcade. */
 export const projects: Project[] = [
   { name: 'Peeky', tag: 'Go out. Meet. Repeat.', text: 'Find plans and people around you, and meet for real. Free on Android and iPhone.', accent: '#b45cff', links: peekyLinks, images: [[peeky, 0, 0, 1.9]] },
-  { name: 'Picchu', tag: 'Life around you', text: 'A social network where posts are pinned to a map. The idea that later became Peeky.', accent: '#1fd07a', links: [{ url: 'https://thomas-chmt.github.io/Picchu-Web/html/login.html', label: 'Open the web app' }, repo('Picchu-Web')], images: [[picchu, 0, 0, 1.8]] },
+  { name: 'Picchu', tag: 'Life around you', text: 'A social network where posts are pinned to a map. The idea that later became Peeky.', accent: '#1fd07a', play: { page: 'picchu', label: 'Swipe through the versions' }, links: [{ url: 'https://thomas-chmt.github.io/Picchu-Web/html/login.html', label: 'Open the web app' }, repo('Picchu-Web')], images: [[picchu, 0, 0, 1.8]] },
   { name: 'Eco-pick', tag: 'Green click and collect', text: 'A web shop for eco-friendly products, built as a team with Firebase and plain JavaScript.', accent: '#7ae06e', play: { page: 'eco-pick', label: 'Open the shop' }, images: [[eco, 0, 0, 1.9]] },
   { name: 'Board Game Rental', tag: 'Pick a game, rent it', text: 'A website to rent board games, built by a team of three with Node and MySQL.', accent: '#ff2e74', play: { page: 'board-game-rental', label: 'Rent a game' }, links: [repo('Board-Game-Rental')], draw: die },
   {

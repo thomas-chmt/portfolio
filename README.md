@@ -17,7 +17,7 @@ npm run build
 - `src/world/harbor.ts` : le port (mer, grues, cargo, grande roue, kaiju).
 - `src/projects.ts` : les projets (nom, texte, lien, dessin). `src/world/projects.ts` : leurs écrans par quartier (studio, port, arcade), les panneaux, le cimetière et les zones d'approche.
 - `src/arcade.ts` : ouvre un jeu par-dessus la map et met le monde en pause.
-- `public/games/` : les pages jouables (Flappy Bird, SUS Ball, Puissance 4, Snake, données de Brand-Markets, Board Game Rental, Eco-pick). Les piques de Flappy sont dans `flappy/troll.js`.
+- `public/games/` : les pages jouables (Flappy Bird, SUS Ball, Puissance 4, Snake, données de Brand-Markets, Board Game Rental, Eco-pick, les cinq versions de Picchu). Les piques de Flappy sont dans `flappy/troll.js`.
 - `src/world/park.ts` : la salle d'arcade sous la ville et ses deux rampes, place et port (serpent à rouler, panier, Puissance 4 géant, tuyaux). Ses dimensions sont dans `terrain.ts` (`HALL`, `SHAFTS`). Son mot d'entrée et les phrases d'accueil du départ sont dans `index.html` (`#note`, `#talk`).
 - `src/world/holograms.ts` : baleine, dragon, méduses et VTT géants.
 - `src/world/merge.ts` : regroupe le décor fixe pour limiter les appels de rendu.
@@ -31,5 +31,21 @@ npm run build
 - `src/render.ts` : le halo lumineux ; la résolution baisse toute seule si la machine ne suit pas.
 - `src/bike/physics.ts` : la conduite ; tous les réglages sont dans `TUNING`.
 - `src/bike/ragdoll.ts` : les chutes.
+- `src/score.ts` : les figures, le combo et le total de points montré en ligne.
+- `src/online.ts` et `src/riders.ts` : les autres visiteurs connectés (échanges, puis affichage) et le classement.
+- `server/` : le relais des positions (Cloudflare Worker). Il ne garde rien.
 
 La physique et le rendu utilisent la même fonction de hauteur (`groundHeight`) : ajouter un module dans `layout.ts` suffit pour le voir et rouler dessus.
+
+## Riders en direct
+
+En local, lancer le relais à côté du jeu, puis des riders d'essai si besoin :
+
+```
+cd server
+npm install
+npm run dev
+node bots.mjs 5 60
+```
+
+En ligne, le jeu reste solo tant que `VITE_LIVE_URL` (l'adresse `wss://` du relais) n'est pas définie au moment du build. Le relais et le site doivent être publiés ensemble : ils s'échangent dix valeurs par rider, et une autre longueur est refusée. Les points sont annoncés par le jeu, donc à titre d'affichage seulement.

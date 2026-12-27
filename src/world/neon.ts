@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildings, cars, pads, posts, solids, type Building } from './layout'
 import { drawIcon, type Icon } from './icons'
 import { seeded } from './math'
-import { profilePoints, type Solid } from './solids'
+import { contour, isRound, profilePoints, solidHeight, type Solid } from './solids'
 import { canvasTexture } from './texture'
 import { BAY } from './terrain'
 import { groundHeight } from './world'
@@ -63,6 +63,29 @@ function edges() {
   for (const s of solids) {
     if (s.hidden || s.plain) continue
     const h = s.top - s.base
+    if (isRound(s)) {
+      const run = s.run ?? 1, bowl = s.kind === 'bowl'
+      const x = (v: number) => Math.min(s.x1, Math.max(s.x0, v))
+      /** Un trait posé sur la surface, coupé à la bouche du bowl. */
+      const trace = ([ax, az]: number[], [bx, bz]: number[], color: THREE.Color, w: number) => {
+        ax = x(ax); bx = x(bx)
+        const len = Math.hypot(bx - ax, bz - az), n = Math.ceil(len / 0.8)
+        const q = (t: number): P3 => { const px = ax + (bx - ax) * t, pz = az + (bz - az) * t; return [px, solidHeight(s, px, pz) + 0.01, pz] }
+        if (len > 0.01) for (let k = 0; k < n; k++) lines.push({ a: q(k / n), b: q((k + 1) / n), color, w })
+      }
+      // La lèvre bien visible, et une ou deux courbes de niveau pour lire la pente
+      const levels: [number, number, number, number][] = bowl ? [[run, NEON.pink, 2.2, 0.09], [run * 0.72, NEON.cyan, 1.2, 0.04], [run * 0.4, NEON.violet, 1, 0.04]] : h < 1 ? [[run * 0.3, NEON.acid, 1.4, 0.04]] : [[0, NEON.acid, 2, 0.07], [run * 0.5, NEON.cyan, 1, 0.04], [run * 0.9, NEON.violet, 0.8, 0.05]]
+      for (const [d, color, power, w] of levels) {
+        const p = contour(s, d)
+        for (let i = 0; i < p.length - 1; i++) if (Math.min(p[i][0], p[i + 1][0]) < s.x1 && Math.max(p[i][0], p[i + 1][0]) > s.x0) trace(p[i], p[i + 1], glow(color, power), w)
+      }
+      if (bowl) {
+        const c = glow(NEON.cyan, 1.7), back = s.dir === '-x' ? s.x0 : s.x1
+        for (const z of [s.z0, s.z1]) trace([s.x0, z], [s.x1, z], c, 0.06)
+        trace([back, s.z0], [back, s.z1], c, 0.06)
+      }
+      continue
+    }
     if (s.kind === 'stairs') {
       const n = s.steps ?? 8, c = glow(NEON.cyan, 0.75)
       for (let i = 0; i < n; i++) { const y = s.base + (h * (i + 1)) / n; lines.push({ a: at(s, i / n, y, 0), b: at(s, i / n, y, 1), color: c, w: 0.035 }) }

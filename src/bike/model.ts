@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { damp } from '../world/math'
 import type { BikePhysics } from './physics'
-import { glowMat, NEON } from '../world/neon'
+import { glow, glowMat, NEON } from '../world/neon'
 import { TimeCar } from './car'
 import { Catamaran } from './boat'
 import { Muncher } from './muncher'
@@ -70,11 +70,15 @@ export class BikeModel {
   private crouch = 0
   private pivot = 0
 
-  constructor() {
+  private paint: { hoodie: THREE.MeshStandardMaterial; frame: THREE.MeshStandardMaterial; neon: THREE.MeshBasicMaterial }
+
+  /** `guest` : un autre visiteur, sans phare (chaque lumière ralentirait toute la scène). */
+  constructor(guest = false) {
     const std = (color: number, roughness = 0.7, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness })
     const frame = std(0xf4e52e, 0.25, 0.3), dark = std(0x14161f, 0.6), metal = std(0xb9bec4, 0.35, 0.8)
     const hoodie = std(0xc21d56, 0.45), jeans = std(0x232a48, 0.6), skin = std(0xc98e68), shoe = std(0xd8f7ff), helmet = std(0x10131f, 0.15, 0.4)
     const cyan = glowMat(NEON.cyan, 2.2), pink = glowMat(NEON.pink, 2.6)
+    this.paint = { hoodie, frame, neon: pink }
 
     this.root.add(this.body)
     this.body.add(this.car.group, this.muncher.group, this.boat.group)
@@ -137,7 +141,7 @@ export class BikeModel {
     beam.position.set(0, 1, 0.5); beam.target.position.set(0, -0.6, 9)
     const under = new THREE.PointLight(NEON.cyan, 2.2, 5, 1.8)
     under.position.set(0, 0.45, 0)
-    this.body.add(beam, beam.target, under)
+    if (!guest) this.body.add(beam, beam.target, under)
 
     // Pédalier
     this.cranks.position.copy(bb)
@@ -170,6 +174,25 @@ export class BikeModel {
       this.legs.push(l); this.arms.push(a)
       this.rider.add(l.thigh, l.shin, l.shoe, a.upper, a.lower)
     }
+  }
+
+  /** Peint le rider d'une autre couleur : sweat, cadre et néons. */
+  tint(color: number) {
+    this.paint.hoodie.color.set(color).multiplyScalar(0.6)
+    this.paint.frame.color.set(color)
+    this.paint.neon.color.copy(glow(color, 2.4))
+    this.streak.tint(color)
+  }
+  /** Remet le modèle à zéro avant qu'un autre visiteur l'utilise. */
+  reset() {
+    if (this.fall) this.endFall()
+    for (const d of this.dust) d.mesh.removeFromParent()
+    this.dust = []
+    this.munching = false
+    this.car.toggle(false)
+    this.boat.toggle(false)
+    this.muncher.group.visible = false
+    this.dress()
   }
 
   get falling() { return this.fall !== null }

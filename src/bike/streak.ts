@@ -7,6 +7,7 @@ export class Streak {
   private pts: { p: THREE.Vector3; age: number; k: number }[] = []
   private pos = new Float32Array(N * 6)
   private col = new Float32Array(N * 6)
+  private rgb = [5, 0.25, 0.9]
 
   constructor() {
     const g = new THREE.BufferGeometry(), idx: number[] = []
@@ -16,6 +17,8 @@ export class Streak {
     this.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }))
     this.mesh.frustumCulled = false
   }
+
+  tint(color: number) { const c = new THREE.Color(color); this.rgb = [c.r * 4, c.g * 4, c.b * 4] }
 
   update(at: THREE.Vector3, speed: number, dt: number) {
     const head = this.pts[0]
@@ -32,8 +35,8 @@ export class Streak {
       const o = this.pts[Math.min(i + 1, this.pts.length - 1)].p, dx = p.x - o.x, dz = p.z - o.z, l = Math.hypot(dx, dz)
       if (l > 0.01) { sx = dz / l; sz = -dx / l }
       this.pos.set([p.x - sx * h, p.y - h, p.z - sz * h, p.x + sx * h, p.y + h, p.z + sz * h], i * 6)
-      const c = f * f
-      this.col.set([5 * c, 0.25 * c, 0.9 * c, 5 * c, 0.25 * c, 0.9 * c], i * 6)
+      const c = f * f, [r, g, b] = this.rgb
+      this.col.set([r * c, g * c, b * c, r * c, g * c, b * c], i * 6)
     }
     this.mesh.geometry.attributes.position.needsUpdate = this.mesh.geometry.attributes.color.needsUpdate = true
   }

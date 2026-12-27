@@ -32,10 +32,6 @@ export function easterEggs() {
     return m
   }
   const ink = '#080a14', cream = '#d8f7ff', coral = '#ff2e74', yellow = '#f4e52e'
-  const text = (c: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, color: string, max?: number) => {
-    c.font = `${size}px Bungee`; c.textAlign = 'center'; c.textBaseline = 'middle'
-    c.fillStyle = color; c.fillText(s, x, y, max)
-  }
   const dark = std(0x23272f), steel = std(0xd8dde0, { metalness: 0.7, roughness: 0.25 })
 
   // 2001 : le monolithe, au sommet
@@ -44,28 +40,7 @@ export function easterEggs() {
     add(box(1.7, 4.2, 0.45), std(0x08090c, { roughness: 0.05, metalness: 0.9 }), s.x, terrainHeight(s.x, s.z) + 1.9, s.z)
   }
 
-  // Retour vers le futur : traces en feu, panneau 88, horloge arrêtée à 10 h 04
-  for (const z of [26.2, 27.6]) {
-    const t = panel(30, 0.5, 40, (c, W, H) => {
-      const g = c.createLinearGradient(0, 0, W, 0)
-      g.addColorStop(0, 'rgba(20,16,20,0)'); g.addColorStop(0.35, 'rgba(20,16,20,.9)'); g.addColorStop(1, 'rgba(20,16,20,.95)')
-      c.fillStyle = g; c.fillRect(0, 0, W, H)
-    }, { transparent: true, depthWrite: false, emissiveIntensity: 0 })
-    t.rotation.x = -Math.PI / 2; t.position.set(-30, 0.035, z)
-  }
-  const flame = new THREE.MeshStandardMaterial({ color: 0xffa02e, emissive: 0xff5a14, emissiveIntensity: 4, flatShading: true })
-  const flames: THREE.Mesh[] = []
-  for (let i = 0; i < 22; i++) flames.push(add(new THREE.ConeGeometry(0.17, 0.7, 5), flame, -29 + Math.floor(i / 2) * 1.35, 0.3, i % 2 ? 26.2 : 27.6))
-  ticks.push((t) => flames.forEach((f, i) => { const h = 0.75 + 0.35 * Math.sin(t * 11 + i * 2.1); f.scale.set(1, h, 1); f.position.y = 0.33 * h }))
-  add(cyl(0.06, 0.06, 3), dark, -11.5, 1.5, 29.6)
-  const limit = panel(1.7, 1.7, 180, (c, W) => {
-    c.clearRect(0, 0, W, W)
-    c.fillStyle = coral; c.beginPath(); c.arc(W / 2, W / 2, W / 2, 0, 7); c.fill()
-    c.fillStyle = cream; c.beginPath(); c.arc(W / 2, W / 2, W * 0.38, 0, 7); c.fill()
-    text(c, '88', W / 2, W * 0.53, W * 0.42, ink)
-  }, { transparent: true, side: THREE.DoubleSide })
-  limit.position.set(-11.56, 3.2, 29.6); limit.rotation.y = -Math.PI / 2
-
+  // Retour vers le futur : l'horloge arrêtée à 10 h 04
   const tower = buildings[1]
   const clock = panel(4, 4, 110, (c, W) => {
     const r = W / 2

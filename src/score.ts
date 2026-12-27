@@ -2,10 +2,14 @@ import type { Landing } from './bike/physics'
 import { load, save } from './storage'
 
 const WINDOW = 4
+/** Points en ligne : chaque trouvaille rapporte, et bien plus quand on les a toutes. */
+const FIND = 1000, ALL_FINDS = 20_000
 
 /** Score de figures : chaque figure enchaînée en moins de 4 s augmente le multiplicateur. */
 export class Score {
   best = load('best', 0)
+  /** Tout ce qu'on a gagné en figures, d'une visite à l'autre. */
+  tricks = load('tricks', 0)
   combo = 0
   pending = 0
   timer = 0
@@ -34,11 +38,14 @@ export class Score {
 
   private bank() {
     const total = this.pending * this.combo
+    save('tricks', (this.tricks += total))
     const record = total > this.best
     if (record) save('best', (this.best = total))
     this.reset()
     this.onBank(total, record)
   }
+  /** Le total montré aux autres riders : figures et trouvailles. */
+  total(finds: number, all: number) { return this.tricks + finds * FIND + (finds >= all ? ALL_FINDS : 0) }
   reset() { this.combo = this.pending = this.timer = 0 }
   get progress() { return Math.max(0, this.timer / WINDOW) }
 }

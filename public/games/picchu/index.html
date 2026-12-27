@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Picchu, version by version</title>
+<link rel="stylesheet" href="../games.css">
+<style>
+  body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+  .top { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 10px 14px 8px; text-align: center; }
+  .top > div { width: min(560px, 100%); min-height: 66px; }
+  .top h1 { font: 400 21px/1.2 Bungee, sans-serif; }
+  .top p { color: var(--dim); font-size: 15px; }
+  .arrow { flex: none; width: 46px; padding: 0; font-size: 20px; }
+  .arrow:disabled { opacity: .25; cursor: default; background: #131a30; color: var(--paper); }
+  .stage { display: flex; overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; }
+  .stage::-webkit-scrollbar { display: none; }
+  .stage.free { scroll-snap-type: none; }
+  .stage.drag { cursor: grabbing; user-select: none; }
+  .slide { flex: 0 0 100%; min-width: 0; height: 100%; display: grid; place-items: center; padding: 4px 14px 8px; scroll-snap-align: center; scroll-snap-stop: always; }
+  .times { display: flex; justify-content: center; gap: 6px; padding: 6px 10px 12px; }
+  .times button { flex: 0 1 150px; padding: 4px 6px; font-size: 14px; line-height: 1.2; border-color: var(--line); }
+  .times button[aria-current] { background: var(--cyan); border-color: var(--cyan); color: var(--ink); }
+
+  .times { padding-bottom: 4px; }
+  .demo { text-align: center; font-size: 13px; color: var(--dim); padding: 0 10px 8px; }
+
+  /* Les appareils */
+  .dev { position: relative; overflow: hidden; background: #fff; color: #111; font: 400 15px/1.4 Roboto, 'Segoe UI', system-ui, sans-serif; isolation: isolate; }
+  .phone { width: min(100%, 370px); height: min(100%, 760px); border: 7px solid #23283a; border-radius: 34px; display: flex; flex-direction: column; box-shadow: 0 0 0 1px #3b4565; }
+  .browser { width: min(100%, 940px); height: 100%; border: 2px solid #3b4565; border-radius: 10px; display: flex; flex-direction: column; }
+  .bar { flex: none; display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 0 18px; font-size: 12px; font-weight: 500; background: #757575; color: #fff; }
+  .url { flex: none; display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; background: #d9dde6; }
+  .url i { width: 10px; height: 10px; border-radius: 50%; background: #aab1c0; }
+  .url span { flex: 1; background: #fff; border-radius: 99px; padding: 2px 14px; font-size: 13px; color: #444; }
+  .scr { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+  .dev button { min-height: 0; border: 0; background: none; color: inherit; padding: 0; font: inherit; }
+  .dev button:hover { background: none; color: inherit; }
+  .dev input, .dev textarea { font: inherit; color: inherit; min-width: 0; }
+  .dev :focus-visible { outline: 2px solid #ff2e74; outline-offset: 1px; }
+  .dev img { display: block; -webkit-user-drag: none; }
+  .map { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .fill { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; }
+
+  /* 1. L'app orange */
+  .v1 .scr { background: #fafafa; }
+  .v1 .nav { flex: none; display: flex; justify-content: center; gap: 2px; background: #000; padding: 6px 2px 10px; }
+  .v1 .nav button { width: 62px; height: 52px; display: grid; place-items: center; transition: transform .2s; }
+  .v1 .nav button.on { transform: scale(1.2); }
+  .v1 .nav img { max-width: 32px; max-height: 32px; }
+  .v1 .pad { padding: 16px; }
+  .v1 input { width: 100%; padding: 9px 4px; border: 0; border-bottom: 1px solid #777; background: none; margin-top: 14px; font-size: 17px; }
+  .v1 input:focus { outline: 0; border-bottom: 2px solid #03a99a; }
+  .v1 .b { display: block; background: #d6d7d7; color: #111; text-transform: uppercase; font-weight: 500; font-size: 14px; padding: 13px 16px; border-radius: 2px; box-shadow: 0 1px 3px #0005; }
+  .v1 .b:hover { background: #c4c6c6; } .v1 .b:disabled { color: #767676; }
+  .v1 .wide { width: 100%; margin-top: 16px; }
+  .v1 .drawer { position: absolute; inset: 0 0 auto; background: #000; color: #fff; padding: 16px; }
+  .v1 .drawer input { background: #aaa; color: #000; margin: 0; border: 0; padding: 9px 10px; }
+  .v1 .drawer button { display: block; width: 100%; text-align: left; padding: 11px 4px; color: #fff; }
+  .v1 .row { display: flex; align-items: center; gap: 4px; width: 100%; text-align: left; padding: 8px 0; }
+  .v1 .row img { width: 46px; } .v1 .row b { font-size: 18px; font-weight: 400; } .v1 .row small { color: #666; font-size: 14px; }
+  .v1 .msgs { position: absolute; inset: 0 0 62px; overflow: auto; padding: 6px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  .v1 .msgs p { background: #ffa500; color: #fff; font-size: 16px; padding: 11px 13px; border-radius: 16px; max-width: 85%; overflow-wrap: anywhere; }
+  .v1 .msgs .me { align-self: flex-end; }
+  .v1 form.send { position: absolute; inset: auto 0 0; display: flex; gap: 8px; padding: 10px; align-items: end; } .v1 form.send input { margin: 0; flex: 1; }
+  .v1 .toast { position: absolute; left: 50%; bottom: 20px; translate: -50%; background: #4a4a4a; color: #fff; border-radius: 99px; padding: 10px 20px; font-size: 14px; white-space: nowrap; }
+
+  /* 2. Le site vert */
+  .v2 { font-family: Lato, 'Segoe UI', system-ui, sans-serif; }
+  .v2 .scr { background: linear-gradient(135deg, #004225, #278619); }
+  .v2 .wrap { position: absolute; inset: 0 0 46px; display: grid; place-items: center; padding: 12px; overflow: auto; }
+  .v2 .box { width: min(100%, 380px); padding: 20px; background: #ffffffd9; border-radius: 10px; box-shadow: 0 4px 8px #0003; text-align: center; position: relative; }
+  .v2 h1 { font: 700 32px/1.2 Quicksand, 'Trebuchet MS', sans-serif; color: #004225; margin-bottom: 14px; }
+  .v2 .box > img { width: 90px; margin: 0 auto 8px; }
+  .v2 input { width: 100%; padding: 10px; margin: 7px 0; border: 1px solid #ccc; border-radius: 5px; background: #fff; }
+  .v2 .b { display: block; width: 100%; padding: 10px; margin: 9px 0; background: linear-gradient(135deg, #004225, #278619); color: #fff; border-radius: 5px; transition: transform .2s; }
+  .v2 .b:hover { background: linear-gradient(135deg, #00331a, #166e13); color: #fff; transform: scale(1.03); }
+  .v2 .link { color: #004225; text-decoration: underline; }
+  .v2 .foot { position: absolute; inset: auto 0 0; height: 46px; background: #000; color: #fff; display: flex; gap: 12px; align-items: center; justify-content: center; font-size: 13px; } .v2 .foot button { color: #5cc04a; padding: 8px; }
+  .v2 .tool { position: absolute; inset: auto 0 0; height: 46px; background: #004225; display: flex; justify-content: center; z-index: 3; }
+  .v2 .tool button { width: min(16%, 70px); display: grid; place-items: center; opacity: .75; } .v2 .tool button:hover, .v2 .tool .on { opacity: 1; } .v2 .tool img { max-width: 26px; max-height: 26px; }
+  .v2 .plus { position: absolute; inset: auto 5% 56px; background: #000000e6; color: #fff; padding: 15px; border-radius: 8px; z-index: 2; } .v2 .plus input { color: #111; }
+  .v2 .it { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px; background: #f0f0f0; border-radius: 5px; margin-top: 8px; text-align: left; color: #222; } .v2 button.it:hover { background: #e0e0e0; color: #222; }
+  .v2 .it img { width: 34px; } .v2 .it > span { flex: 1; min-width: 0; } .v2 .it small { display: block; color: #666; } .v2 .it .act { width: 26px; }
+  .v2 .plus .it { background: none; color: #fff; border-bottom: 1px solid #ccc; border-radius: 0; }
+  .v2 .conv { position: absolute; inset: 0 0 46px; margin: auto; max-width: 440px; background: #fff; display: flex; flex-direction: column; }
+  .v2 .conv header { display: flex; align-items: center; gap: 10px; padding: 9px; background: #f7f7f7; border-bottom: 1px solid #ddd; font-weight: 700; font-size: 18px; } .v2 .conv header img { width: 34px; }
+  .v2 .msgs { flex: 1; overflow: auto; background: #f9f9f9; padding: 10px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  .v2 .msgs p { background: #e4e6eb; color: #000; padding: 10px; border-radius: 10px; max-width: 70%; overflow-wrap: anywhere; } .v2 .msgs .me { align-self: flex-end; background: linear-gradient(135deg, #004225, #278619); color: #fff; }
+  .v2 form.send { display: flex; gap: 8px; padding: 8px; border-top: 1px solid #ddd; align-items: center; } .v2 form.send .b { width: 48px; margin: 0; } .v2 form.send input { margin: 0; }
+  .v2 .cat { border: 1px solid #ddd; border-radius: 5px; margin-bottom: 12px; overflow: hidden; text-align: left; background: #fff; } .v2 .cat summary { background: #004225; color: #fff; padding: 10px; cursor: pointer; } .v2 .cat p { padding: 12px; }
+  .v2 .about { background: #f4f7f4; color: #222; padding: 0 0 30px; } .v2 .about header { padding: 34px 20px; text-align: center; color: #fff; background: linear-gradient(135deg, #004225, #278619); } .v2 .about header h1 { color: #fff; margin: 0; }
+  .v2 .about section { max-width: 640px; margin: 20px auto 0; padding: 0 18px; } .v2 .about h2 { color: #004225; font-size: 21px; margin-bottom: 8px; } .v2 .about li { margin-bottom: 7px; } .v2 .about ul { padding-left: 4px; list-style: none; }
+  .v2 .back { position: sticky; top: 8px; margin-left: 10px; background: #fff; color: #004225; padding: 6px 14px; border-radius: 99px; box-shadow: 0 1px 4px #0006; z-index: 2; } .v2 .back:hover { background: #e4f0e4; color: #004225; }
+
+  /* 3 à 5. Les versions bleu nuit de 2026 */
+  .n { --bg: hsl(222 53% 8%); --card: hsl(222 36% 10%); --bd: hsl(220 38% 22%); --mut: hsl(215 19% 62%); --grad: linear-gradient(135deg, hsl(217 91% 60%), hsl(239 84% 67%)); --act: hsl(217 91% 70%); background: var(--bg); color: hsl(210 40% 96%); font-family: Inter, 'Segoe UI', system-ui, sans-serif; }
+  .n .scr { background: var(--bg); } .n .bar { background: var(--bg); } .n .url { background: hsl(222 36% 12%); justify-content: center; height: 30px; } .n .url span { flex: none; background: hsl(222 36% 18%); color: var(--mut); font-size: 12px; }
+  .n .tg { background: var(--grad); background-clip: text; -webkit-background-clip: text; color: transparent; font-weight: 800; }
+  .n .b { background: var(--grad); color: #fff; font-weight: 600; border-radius: 12px; min-height: 44px; padding: 0 18px; } .n .b:hover { background: var(--grad); color: #fff; opacity: .9; }
+  .n .card { background: hsl(222 36% 10% / .92); border: 1px solid var(--bd); border-radius: 16px; }
+  .n .fld { width: 100%; height: 44px; background: hsl(222 36% 12%); border: 1px solid var(--bd); border-radius: 12px; padding: 0 14px; } .n textarea.fld { height: 90px; padding: 10px 14px; resize: none; }
+  .n label { display: block; font-size: 12px; color: var(--mut); margin: 12px 0 5px; }
+  .n .top3 { position: absolute; inset: 10px 10px auto; display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; z-index: 3; }
+  .n .chip { border: 1px solid var(--bd); border-radius: 99px; padding: 5px 12px; font-size: 13px; color: var(--mut); min-height: 32px; } .n .chip[aria-pressed=true] { background: hsl(217 91% 60% / .25); border-color: hsl(217 91% 60%); color: hsl(217 91% 85%); }
+  .n .av { flex: none; width: var(--s, 32px); height: var(--s, 32px); border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: calc(var(--s, 32px) * .42); color: #fff; background: var(--c, #456); }
+  .n .fab { position: absolute; right: 16px; bottom: 18px; width: 56px; height: 56px; border-radius: 50%; padding: 0; font-size: 28px; z-index: 3; box-shadow: 0 0 40px hsl(217 91% 60% / .35); }
+  .n .pin { position: absolute; translate: -50% -50%; width: 44px; height: 44px; border-radius: 50%; border: 2.5px solid #fff; display: grid; place-items: center; font-size: 19px; background: var(--c); z-index: 1; transition: transform .15s; box-shadow: 0 2px 10px #0008; } .n .pin:hover { transform: scale(1.12); background: var(--c); }
+  .n .pin.tri::after { content: ''; position: absolute; top: calc(100% + 1px); border: 7px solid transparent; border-top: 9px solid #fff; border-bottom: 0; } .n .pin.hot { animation: glow 2.6s infinite; }
+  @keyframes glow { 50% { box-shadow: 0 0 12px 5px hsl(25 95% 58% / .6); } }
+  .n .me-dot { position: absolute; left: 47%; top: 56%; width: 18px; height: 18px; border-radius: 50%; background: hsl(38 96% 55%); border: 2.5px solid #fff; box-shadow: 0 0 0 8px hsl(38 96% 55% / .25); }
+  .n .pop { position: absolute; inset: auto 14px 88px; padding: 12px; z-index: 4; } .n .art { width: 100%; aspect-ratio: 16/9; border-radius: 9px; display: grid; place-items: center; font-size: 52px; background: var(--a); }
+  .n .rx { display: flex; gap: 6px; margin-top: 9px; } .n .rx button { border: 1px solid var(--bd); border-radius: 99px; padding: 4px 10px; font-size: 13px; min-height: 32px; } .n .rx [aria-pressed=true] { background: hsl(217 91% 60% / .25); border-color: hsl(217 91% 60%); }
+  .n .meta { color: var(--mut); font-size: 13px; }
+  .n .page { padding: 16px 16px 90px; } .n .hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; } .n .hd h2 { font-size: 22px; line-height: 1.2; } .n .ib { min-width: 38px; min-height: 38px; border-radius: 50%; background: hsl(222 36% 16%); } .n .ib:hover { background: hsl(222 36% 22%); }
+  .n .post { overflow: hidden; margin-bottom: 12px; } .n .post .art { border-radius: 0; } .n .post > div:last-child { padding: 12px; }
+  .n .nav { flex: none; height: 62px; display: flex; align-items: center; justify-content: space-around; background: hsl(222 36% 9%); border-top: 1px solid hsl(220 38% 18%); z-index: 5; } .n .nav button { flex: 1; height: 100%; font-size: 11px; color: var(--mut); position: relative; } .n .nav span { display: block; font-size: 20px; line-height: 1.25; } .n .nav [aria-current] { color: var(--act); font-weight: 600; }
+  .n .nav .pub { margin-top: -20px; } .n .nav .pub span { width: 50px; height: 50px; margin: 0 auto; border-radius: 50%; background: var(--pub); color: #fff; display: grid; place-items: center; font-size: 27px; border: 3px solid hsl(222 36% 9%); } .n .nav sup { position: absolute; top: 5px; left: calc(50% + 6px); min-width: 16px; border-radius: 9px; background: var(--bad); color: #06121b; font: 800 10px/16px system-ui; }
+  .v4 { --pub: linear-gradient(135deg, hsl(173 80% 36%), hsl(195 85% 42%)); --bad: hsl(173 80% 45%); } .v5 { --pub: var(--grad); --bad: #ff7a7a; }
+  .n .pill { position: absolute; left: 50%; bottom: 16px; translate: -50%; display: flex; gap: 5px; background: #000a; padding: 5px; border-radius: 99px; z-index: 2; }
+  .n .word { position: absolute; left: 16px; top: 12px; font-size: 21px; z-index: 2; } .n .find { position: absolute; right: 14px; top: 10px; z-index: 2; background: #0009; }
+  .n .sheet { position: absolute; inset: 0; background: hsl(222 53% 6% / .65); display: flex; align-items: flex-end; z-index: 6; } .n .sheet > div { width: 100%; background: hsl(222 36% 11%); border-radius: 20px 20px 0 0; border-top: 1px solid var(--bd); padding: 18px 14px; } .n .sr { display: flex; gap: 14px; align-items: center; width: 100%; padding: 10px 6px; text-align: left; } .n .sr > i { font-style: normal; font-size: 20px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; border: 1px solid var(--bd); background: hsl(217 91% 60% / .15); } .n .sr small { display: block; color: var(--mut); }
+  .n .story { position: absolute; inset: 0; z-index: 7; background: var(--a); display: grid; place-items: center; font-size: 110px; } .n .story::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#050914b0, transparent 22%, transparent 50%, #050914f0); pointer-events: none; }
+  .n .story > * { z-index: 1; } .n .segs { position: absolute; inset: 9px 10px auto; display: flex; gap: 4px; } .n .segs i { flex: 1; height: 3px; border-radius: 3px; background: #fff5; } .n .segs .f { background: #fff; }
+  .n .st { position: absolute; inset: 18px 12px auto; display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 700; } .n .half { position: absolute; inset: 60px auto 140px 0; width: 50%; } .n .half + .half { left: auto; right: 0; } .n .half:focus-visible { outline-offset: -4px; }
+  .n .heart { position: absolute; right: 14px; top: 46%; font-size: 26px; text-align: center; min-width: 44px; filter: grayscale(1); } .n .heart[aria-pressed=true] { filter: drop-shadow(0 0 9px #ff4b5c); } .n .heart small { display: block; font-size: 13px; font-weight: 600; }
+  .n .sb { position: absolute; inset: auto 16px 18px; font-size: 15px; } .n .sb > div { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+  .n .lrow { display: flex; align-items: center; gap: 11px; width: 100%; padding: 10px 0; text-align: left; } .n .lrow > span:nth-of-type(2) { flex: 1; min-width: 0; } .n .lrow small { display: block; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .n .lrow em { font: 700 11px/18px system-ui; min-width: 18px; text-align: center; border-radius: 9px; background: hsl(173 80% 45%); color: #06121b; }
+  .n .msgs { position: absolute; inset: 58px 0 62px; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; } .n .msgs p { background: hsl(222 36% 17%); padding: 9px 13px; border-radius: 16px; max-width: 78%; overflow-wrap: anywhere; } .n .msgs .me { align-self: flex-end; background: var(--grad); }
+  .n .chd { display: flex; align-items: center; gap: 10px; padding: 10px 12px; height: 58px; border-bottom: 1px solid var(--bd); font-weight: 700; } .n form.send { position: absolute; inset: auto 0 0; display: flex; gap: 8px; padding: 9px 12px; }
+  .n .stats { display: flex; justify-content: space-around; text-align: center; padding: 14px 6px; margin-bottom: 18px; } .n .stats b { display: block; font-size: 23px; line-height: 1.1; color: hsl(45 96% 58%); } .n .stats span { font-size: 12px; color: var(--mut); }
+  .n h3 { font-size: 16px; margin: 16px 0 9px; } .n .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; } .n .grid div { text-align: center; font-size: 12px; padding: 11px 4px; } .n .grid span { display: block; font-size: 27px; }
+  .n .prog { height: 5px; background: hsl(220 38% 18%); border-radius: 3px; margin: 7px 0 4px; } .n .prog i { display: block; height: 100%; border-radius: 3px; background: hsl(174 62% 47%); } .n .co { padding: 12px; margin-bottom: 9px; }
+  .n .onb { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px 26px; gap: 14px; } .n .onb .ill { font-size: 84px; line-height: 1.3; } .n .onb h2 { font-size: 25px; line-height: 1.2; } .n .onb p { color: var(--mut); } .n .onb .b { width: 100%; margin-top: 10px; background: #2dd4bf; color: #000; } .n .dots { display: flex; gap: 8px; } .n .dots i { width: 7px; height: 7px; border-radius: 50%; background: #61748f77; } .n .dots .f { background: #2dd4bf; } .n .skip { position: absolute; top: 12px; right: 14px; padding: 10px; color: var(--mut); }
+  .n .login { min-height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 18px; background: radial-gradient(ellipse at center, hsl(217 91% 60% / .18), transparent 60%); } .n .lg { width: 60px; height: 60px; border-radius: 19px; background: var(--grad); display: grid; place-items: center; font: 800 27px/1 system-ui; margin: 0 auto 8px; }
+  .n .note { position: absolute; left: 50%; top: 62px; translate: -50%; z-index: 8; background: #223; border: 1px solid var(--bd); padding: 8px 16px; border-radius: 99px; font-size: 13px; white-space: nowrap; }
+  @media (max-width: 640px) { .top .arrow { display: none; } .top h1 { font-size: 17px; } .top p { font-size: 14px; } .times button { font-size: 12px; padding: 4px 2px; } .slide { padding: 2px 8px 4px; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <button class="arrow" id="prev" type="button" aria-label="Previous version">&#9664;</button>
+  <div aria-live="polite"><h1 id="name"></h1><p id="about"></p></div>
+  <button class="arrow" id="next" type="button" aria-label="Next version">&#9654;</button>
+</header>
+<main class="stage" id="stage"></main>
+<footer><nav class="times" id="times" aria-label="Versions"></nav><p class="demo">Demo with made-up people and posts. Nothing is sent or saved.</p></footer>
+<script>
+const VERSIONS = [
+  { when: 'Oct 2024', name: 'The orange Android app', about: 'My first try, in Java. The pin button only says it was clicked. It really did that.' },
+  { when: 'Nov 2024', name: 'The green website', about: 'Plain HTML, CSS and JavaScript, with a tilted 3D map and a new logo.' },
+  { when: 'May 2026', name: 'The new web app', about: 'Started again from zero with Vue. Posts are finally on the map.' },
+  { when: 'July 2026', name: 'The full web app', about: 'Real places, stories, group chats, medals and collections.' },
+  { when: 'Android 2026', name: 'The new Android app', about: 'The same Picchu, rebuilt as a native app in Kotlin.' },
+]
+const $ = (s, r = document) => r.querySelector(s)
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const img = (n, alt = '') => `<img src="${n}.png" alt="${alt}">`
+const go = (to, html, cls = '', extra = '') => `<button type="button" class="${cls}" data-go="${to}" ${extra}>${html}</button>`
+
+// ---- Données inventées -------------------------------------------------------
+const PEOPLE = { lea: ['Léa', '#c2417c'], sami: ['Sami', '#2f7d6b'], nina: ['Nina', '#8a55d6'], max: ['Max', '#b3661e'], you: ['You', '#3b6fe0'] }
+const POSTS = [
+  { by: 'lea', e: '🌅', a: 'linear-gradient(#ff9a56,#a33b6f)', text: 'Best sunset spot in the city.', at: [30, 30], d: '400 m', t: '2h ago', n: 14, place: 'River steps', cat: '🌿', c: 'hsl(142 60% 38%)', hot: 1 },
+  { by: 'sami', e: '☕', a: 'linear-gradient(#8a5a3c,#3a2216)', text: 'They know my order now. I live here.', at: [69, 38], d: '650 m', t: '5h ago', n: 8, place: 'Corner café', cat: '☕', c: 'hsl(25 55% 45%)' },
+  { by: 'nina', e: '🎸', a: 'linear-gradient(#5b2a86,#1c1240)', text: 'Free concert in the square tonight!', at: [58, 70], d: '1.2 km', t: '1h ago', n: 31, place: 'Old square', cat: '🏛️', c: 'hsl(45 90% 45%)', hot: 1 },
+  { by: 'max', e: '🚲', a: 'linear-gradient(#2f8f9d,#123a52)', text: 'Found the perfect hill. My legs did not agree.', at: [22, 66], d: '2 km', t: '1d ago', n: 19, place: 'The big hill', cat: '📍', c: 'hsl(215 30% 48%)' },
+]
+const av = (k, s = 32) => `<span class="av" style="--s:${s}px;--c:${PEOPLE[k][1]}">${PEOPLE[k][0][0]}</span>`
+const chats = () => ({ lea: [['', 'Did you see my post by the river?'], ['me', 'Going there now']], sami: [['', 'Coffee?']] })
+const bubbles = (list) => `<div class="msgs">${list.map(([c, t]) => `<p class="${c}">${esc(t)}</p>`).join('')}</div>`
+const people = (q) => Object.entries(PEOPLE).filter(([k, [n]]) => k !== 'you' && q && n.toLowerCase().includes(q.toLowerCase()))
+
+// ---- Cartes dessinées, sans service extérieur --------------------------------
+function rnd(seed) { return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646 }
+function canvas(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c.toDataURL('image/webp', 0.85) }
+const country = canvas(600, 1000, (c, w, h) => {
+  const r = rnd(12); c.fillStyle = '#ebe3bd'; c.fillRect(0, 0, w, h)
+  const blob = (x, y, s, f) => { c.fillStyle = f; c.beginPath(); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, q = s * (0.6 + r() * 0.6); c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q * 0.7) } c.fill() }
+  for (let i = 0; i < 130; i++) blob(r() * w, r() * h, 8 + r() * 26, i % 3 ? '#cfdc9d' : '#b5d38a')
+  for (const [x, y, s] of [[330, 420, 95], [470, 640, 90], [120, 620, 60]]) blob(x, y, s, '#a5cc7c')
+  for (let i = 0; i < 90; i++) blob(r() * w, r() * h, 4 + r() * 9, '#f6d3b8')
+  blob(300, 960, 150, '#f3cbb2')
+  const line = (n, col, lw) => { c.strokeStyle = col; c.lineWidth = lw; for (let i = 0; i < n; i++) { let x = r() * w, y = r() * h, a = r() * 6.28; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 16; k++) { a += (r() - 0.5) * 0.7; c.lineTo(x += Math.cos(a) * 38, y += Math.sin(a) * 38) } c.stroke() } }
+  line(34, '#d3cbb4', 1.5); line(9, '#a9a9bd', 4); line(2, '#8fc3dd', 6)
+  c.font = '500 21px monospace'; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#fffc'; c.fillStyle = '#222'
+  for (const [t, x, y] of [['Breteuil', 180, 170], ['Montdidier', 430, 150], ['Saint-Just', 310, 350], ['Bresles', 150, 480], ['Agnetz', 280, 530], ['Sarcelles', 270, 850], ['Drancy', 400, 930]]) { c.strokeText(t, x, y); c.fillText(t, x, y) }
+})
+const towers = canvas(1400, 1000, (c, w, h) => {
+  const r = rnd(77); const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#b9d3c4'); g.addColorStop(1, '#dfe8d9'); c.fillStyle = g; c.fillRect(0, 0, w, h)
+  const P = (x, z) => { const k = 900 / (z + 520); return [w / 2 + (x - z * 0.22) * k * 1.2, 120 + 620 * (k - 0.35), k] }
+  const poly = (pts, f) => { c.fillStyle = f; c.beginPath(); pts.forEach((p) => c.lineTo(p[0], p[1])); c.closePath(); c.fill() }
+  poly([P(-3000, 330), P(3000, 330), P(3000, 470), P(-3000, 470)], '#8fc0d6')
+  for (let z = 1500; z > -380; z -= 95) for (let x = -1700; x < 1700; x += 95) {
+    if (z > 300 && z < 480) continue
+    const q = r(), s = 66, a = P(x, z), b = P(x + s, z), d = P(x + s, z + s), e = P(x, z + s)
+    if (q < 0.13) { poly([a, b, d, e], '#8dbb7e'); continue }
+    const H = 20 + r() * r() * 190, up = (p) => [p[0], p[1] - H * p[2]], v = 170 + r() * 34 | 0
+    const [A, B, D, E] = [a, b, d, e].map(up)
+    poly([b, d, D, B], `rgb(${v - 48},${v - 38},${v - 42})`); poly([a, e, E, A], `rgb(${v - 40},${v - 30},${v - 34})`); poly([a, b, B, A], `rgb(${v - 20},${v - 10},${v - 14})`); poly([A, B, D, E], `rgb(${v + 14},${v + 24},${v + 18})`)
+  }
+})
+const night = canvas(600, 1000, (c, w, h) => {
+  const r = rnd(31); c.fillStyle = '#12161f'; c.fillRect(0, 0, w, h)
+  c.save(); c.translate(w / 2, h / 2); c.rotate(-0.32)
+  for (let i = 0; i < 9; i++) { c.fillStyle = '#17231f'; c.fillRect(-600 + r() * 1100, -650 + r() * 1200, 60 + r() * 110, 50 + r() * 100) }
+  for (let x = -700; x < 700; x += 34 + r() * 26) { c.strokeStyle = '#252b38'; c.lineWidth = r() < 0.2 ? 6 : 2.4; c.beginPath(); c.moveTo(x, -700); c.lineTo(x + (r() - 0.5) * 70, 700); c.stroke() }
+  for (let y = -700; y < 700; y += 38 + r() * 30) { c.strokeStyle = '#252b38'; c.lineWidth = r() < 0.2 ? 6 : 2.4; c.beginPath(); c.moveTo(-700, y); c.lineTo(700, y + (r() - 0.5) * 80); c.stroke() }
+  c.restore()
+  c.strokeStyle = '#1d3346'; c.lineWidth = 52; c.lineCap = 'round'; c.beginPath(); c.moveTo(-30, 520); c.bezierCurveTo(180, 360, 330, 640, 640, 420); c.stroke()
+  c.strokeStyle = '#343c4d'; c.lineWidth = 9; for (const [a, b, d, e] of [[0, 150, 600, 330], [140, 0, 320, 1000], [0, 860, 600, 690]]) { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke() }
+})
+const map = (src) => `<img class="map" src="${src}" alt="">`
+
+// ---- 1. Android, 2024 --------------------------------------------------------
+const v1 = { cls: 'phone v1', s: { at: 'login', chats: chats(), asked: {} },
+  view(s) {
+    const bar = '<div class="bar"><span>19:10</span><span>16%</span></div>'
+    if (s.at === 'login') return `${bar}<div class="scr"><div class="fill pad"><img src="o-logo.png" alt="Picchu" style="height:96px;margin:14px auto 22px"><input value="you@demo" readonly placeholder="Email" aria-label="Email"><input type="password" value="picchu-demo" readonly placeholder="Password" aria-label="Password" autocomplete="off">${go('map', 'Login', 'b wide')}${go('register', 'Create Account', 'b wide')}</div></div>`
+    if (s.at === 'register') return `${bar}<div class="scr"><div class="fill pad">${['Email', 'First Name', 'Last Name', 'Username', 'Age', 'Password', 'Confirm Password'].map((t) => `<input value="${t}" aria-label="${t}" readonly>`).join('')}${go('map', 'Register', 'b wide')}</div></div>`
+    let body = ''
+    if (s.at === 'map') body = map(country)
+    if (s.at === 'list') body = `<div class="fill pad"><div style="color:#666">Search</div><h2 style="font-size:20px;margin:16px 0 8px">Conversations</h2><hr style="border:0;border-top:1px solid #e0e0e0">${Object.keys(s.chats).map((k) => go('chat:' + k, `${img('o-user')}<span><b>${PEOPLE[k][0].toLowerCase()}</b> <small>${esc(s.chats[k].at(-1)[1])} 19:10</small></span>`, 'row')).join('')}</div>`
+    if (s.at === 'chat') body = `${bubbles(s.chats[s.who])}<form class="send"><input name="t" placeholder="Type a message" aria-label="Type a message" autocomplete="off"><button class="b">Send</button></form>`
+    if (s.at === 'me') body = `<div class="fill" style="padding:20px 14px"><button type="button" data-go="toast:Settings" aria-label="Settings" style="float:right">${img('o-gear')}</button><div style="width:80px">${img('o-user')}</div><h2 style="font-size:20px;margin:8px 0 12px">You You (you)</h2><p>Picchu: 0</p><p style="margin:8px 0 16px">Friends: 2</p>${go('toast:No pending friend requests', 'Friend Requests', 'b')}</div>`
+    if (s.at === 'user') body = `<div class="fill" style="text-align:center;padding-top:16px"><div style="width:100px;margin:auto">${img('o-user')}</div><h2 style="font-size:20px;margin:16px">${PEOPLE[s.who][0].toLowerCase()}</h2><div style="display:inline-block">${go('ask', s.asked[s.who] ? 'Request Pending' : 'Add Friend', 'b')}</div></div>`
+    if (s.drawer) body += `<div class="drawer"><input data-find placeholder="Search by pseudo" aria-label="Search by pseudo" autocomplete="off"><div class="found"></div></div>`
+    if (s.toast) body += `<div class="toast" role="status">${s.toast}</div>`
+    const nav = [['list', 'o-msg', 'Messages'], ['drawer', 'o-plus', 'Plus'], ['map', 'o-logo', 'Home'], ['toast:Custom Button clicked', 'o-pin', 'Pin'], ['me', 'o-user', 'Profile']]
+    return `${bar}<div class="scr">${body}</div><div class="nav">${nav.map(([to, i, t]) => go(to, img(i), s.at === to ? 'on' : '', `aria-label="${t}"`)).join('')}</div>`
+  },
+  found: (q) => people(q).map(([k, [n]]) => go('user:' + k, n.toLowerCase())).join('') }
+
+// ---- 2. Le site, 2024 --------------------------------------------------------
+const v2 = { cls: 'browser v2', s: { at: 'login', chats: chats(), asked: true },
+  view(s) {
+    const url = `<div class="url"><i></i><i></i><i></i><span>Picchu / ${{ login: 'login', forgot: 'login', about: 'about us', map: 'main', list: 'messages', chat: 'conversation', me: 'account', set: 'settings' }[s.at]}.html</span></div>`
+    if (s.at === 'about') return `${url}<div class="scr"><div class="fill about">${go('login', '&larr; Login', 'back')}<header><h1>Picchu: Rediscover Life Around You</h1><p>Rediscover life around you with our location-based social network.</p></header><section><h2>Key Features</h2><ul><li>📍 <b>Location-Based Interactions:</b> Engage with posts near you on a live map.</li><li>🎮 <b>Gamified Experience:</b> Earn medals and trophies for exploring new places.</li><li>🌟 <b>NFT Integration:</b> Collect unique digital souvenirs linked to real-world locations.</li><li>🔒 <b>Privacy-Focused:</b> Built with robust security to protect your data.</li></ul></section><section><h2>Development Timeline</h2><ul><li><b>March 2024</b><br>Initial iOS prototype with map functionality completed.</li><li><b>September 2024</b><br>Android app development commenced and progressed rapidly.</li><li><b>November 2024</b><br>Website development to continue the vision of Picchu.</li></ul></section></div></div>`
+    let body = map(towers)
+    if (s.at === 'login') body += `<div class="wrap"><div class="box">${img('g-logo', 'Picchu logo')}<h1>Picchu</h1><input value="you@demo" readonly placeholder="Pseudo or Email" aria-label="Pseudo or Email" autocomplete="off"><input type="password" value="picchu-demo" readonly placeholder="Password" aria-label="Password" autocomplete="off">${go('forgot', 'Forgot your password ?', 'link')}${go('map', 'Login', 'b')}${go('map', 'Sign in with Google', 'b')}</div></div>`
+    if (s.at === 'forgot') body += `<div class="wrap"><div class="box">${img('g-logo', 'Picchu logo')}<h1>Picchu</h1><p>Enter email to receive a reset link.</p><input value="you@demo" readonly placeholder="Email" aria-label="Email" autocomplete="off">${go('login', 'Envoyer le lien', 'b')}${go('login', 'back to login', 'link')}</div></div>`
+    if (s.at === 'login' || s.at === 'forgot') return `${url}<div class="scr">${body}<div class="foot">&copy; 2024 Picchu ${go('about', 'About Us')}</div></div>`
+    if (s.at !== 'map') body = ''
+    if (s.at === 'list') body = `<div class="wrap"><div class="box"><h1>Conversations</h1>${Object.keys(s.chats).map((k) => go('chat:' + k, `${img('g-black')}<span>${PEOPLE[k][0]}<small>${esc(s.chats[k].at(-1)[1])}</small></span>`, 'it')).join('')}</div></div>`
+    if (s.at === 'chat') body = `<div class="conv"><header>${img('g-black')}${PEOPLE[s.who][0]}</header>${bubbles(s.chats[s.who])}<form class="send"><input name="t" placeholder="Type your message..." aria-label="Type your message" autocomplete="off"><button class="b" aria-label="Send">⇑</button></form></div>`
+    if (s.at === 'me') body = `<div class="wrap"><div class="box">${go('set', '⚙️', '', 'aria-label="Settings" style="position:absolute;right:12px;top:10px;font-size:24px"')}${img('g-black')}<p style="font-size:20px;margin-bottom:12px">You</p>${go('friends', 'Friends : ' + (s.asked === 'yes' ? 3 : 2), 'b')}${s.friends ? ['lea', 'sami', ...(s.asked === 'yes' ? ['nina'] : [])].map((k) => `<div class="it">${img('g-black')}<span>${PEOPLE[k][0]}</span></div>`).join('') : ''}${go('reqs', 'Friends Requests : ' + (s.asked === true ? 1 : 0), 'b')}${s.reqs ? (s.asked === true ? `<div class="it">${img('g-black')}<span>Nina</span>${go('yes', img('g-yes'), 'act', 'aria-label="Accept"')}${go('no', img('g-no'), 'act', 'aria-label="Decline"')}</div>` : '<p>No pending requests.</p>') : ''}</div></div>`
+    if (s.at === 'set') body = `<div class="wrap"><div class="box"><h1>Settings</h1>${[['Account', 'Change your username, email or password.'], ['Privacy', 'Privacy policy and terms of use.'], ['Contact Us', 'Send us a message.']].map(([a, b]) => `<details class="cat"><summary>${a}</summary><p>${b}</p></details>`).join('')}</div></div>`
+    if (s.drawer) body += `<div class="plus"><input data-find placeholder="Search for users..." aria-label="Search for users" autocomplete="off"><div class="found"></div></div>`
+    const nav = [['list', 'g-msg', 'Messages'], ['drawer', 'g-plus', 'Plus'], ['map', 'g-home', 'Home'], ['map', 'g-pin', 'Pin'], ['me', 'g-user', 'Account']]
+    return `${url}<div class="scr">${body}<div class="tool">${nav.map(([to, i, t]) => go(to, img(i), s.at === to ? 'on' : '', `aria-label="${t}"`)).join('')}</div></div>`
+  },
+  found: (q) => people(q).map(([k, [n]]) => go('chat:' + k, `${img('g-user')}<span>${n}</span>`, 'it')).join('') }
+
+// ---- 3. Web app, mai 2026 ----------------------------------------------------
+const art = (p) => `<div class="art" style="--a:${p.a}">${p.e}</div>`
+const v3 = { cls: 'phone n v3', s: { at: 'login', km: 5, mine: [], like: {}, sort: 'newest' },
+  view(s) {
+    const url = '<div class="url"><span>Picchu web app</span></div>', all = [...s.mine, ...POSTS]
+    let b = ''
+    if (s.at === 'login') b = `<div class="fill"><div class="login"><div class="lg">P</div><p class="meta" style="text-align:center;margin-bottom:18px"><i>Life around you</i></p><div class="card" style="padding:18px"><label style="margin-top:0">Email</label><input value="you@demo" readonly class="fld" placeholder="you@picchu.app" aria-label="Email" autocomplete="off"><label>Password</label><input class="fld" type="password" value="picchu-demo" readonly aria-label="Password" autocomplete="off">${go('map', 'Sign in', 'b', 'style="width:100%;margin-top:16px"')}</div></div></div>`
+    if (s.at === 'map') {
+      const p = s.open === undefined ? null : all[s.open]
+      b = `${map(night)}<i class="me-dot"></i><div class="card top3"><span class="tg" style="font-size:19px">Picchu</span>${go('radius', `◎ ${s.km} km`, 'chip')}${go('feed', av('you'), '', 'aria-label="Posts nearby"')}</div>
+        ${all.map((q, i) => parseFloat(q.d) * (q.d.includes('km') ? 1 : 0.001) > s.km ? '' : go('open:' + i, q.e, 'pin', `style="left:${q.at[0]}%;top:${q.at[1]}%;--c:${q.by === 'you' ? 'hsl(45 90% 45%)' : 'var(--grad)'}" aria-label="Post by ${PEOPLE[q.by][0]}"`)).join('')}
+        ${s.radius ? `<div class="card" style="position:absolute;inset:72px 10px auto;padding:14px;z-index:3"><div class="hd" style="margin:0"><b>Visibility radius</b><b class="tg" id="km">${s.km} km</b></div><input type="range" min="1" max="50" value="${s.km}" data-km aria-label="Visibility radius" style="width:100%"></div>` : ''}
+        ${p ? `<div class="card pop">${art(p)}<p style="margin-top:9px">${esc(p.text)}</p><p class="meta">${PEOPLE[p.by][0]} · ${p.t}</p><div class="rx">${['❤️', '😂', '🔥'].map((e, i) => go(`like:${s.open}:${i}`, e + ' ' + ((i ? 2 : p.n) + (s.like[s.open + ':' + i] ? 1 : 0)), '', `aria-pressed="${!!s.like[s.open + ':' + i]}"`)).join('')}</div></div>` : ''}${go('new', '+', 'b fab', 'aria-label="New post"')}`
+    }
+    if (s.at === 'feed') b = `<div class="fill page"><div class="hd">${go('map', '🗺', 'ib', 'aria-label="Map"')}<h2 class="tg">Nearby</h2>${av('you', 34)}</div><div class="rx" style="margin:0 0 12px">${['newest', 'nearest'].map((k) => go('sort:' + k, k === 'newest' ? 'Newest' : 'Nearest', '', `aria-pressed="${s.sort === k}"`)).join('')}</div>${(s.sort === 'nearest' ? all : [...all].sort((a, c) => (c.by === 'you') - (a.by === 'you') || (a.t > c.t) - (a.t < c.t))).map((p) => `<div class="card post">${art(p)}<div><p>${esc(p.text)}</p><p class="meta">${PEOPLE[p.by][0]} · ${p.d} · ${p.t}</p></div></div>`).join('')}</div>`
+    if (s.at === 'new') b = newPost('map')
+    return `${url}<div class="scr">${b}</div>`
+  } }
+const newPost = (back) => `<div class="fill page"><div class="hd">${go(back, '✕', 'ib', 'aria-label="Close"')}<h2>New post</h2><span style="width:38px"></span></div><form class="post-form"><div class="art" style="--a:linear-gradient(#2b3a5e,#141a2a)">📷</div><label>What's happening here?</label><textarea class="fld" name="t" maxlength="140" aria-label="What's happening here?"></textarea><button class="b" style="width:100%;margin-top:14px">Post here</button></form></div>`
+
+// ---- 4 et 5. Web app complète, puis Android natif ----------------------------
+const COLLS = [['🌉', 'Bridges of the city', 3, 5], ['☕', 'Coffee tour', 1, 6], ['🏛️', 'Old stones', 4, 4]]
+const full = (cls, first) => ({ cls: 'phone n ' + cls, s: { at: first, slide: 0, chats: { ...chats(), crew: [['', 'Sunday ride?'], ['', 'Yes, the big hill!']] }, seen: {}, mine: [], like: {}, follow: false, tab: 'medals' },
+  view(s) {
+    const bar = cls === 'v5' ? '<div class="bar"><span>19:10</span><span>84%</span></div>' : '<div class="url"><span>Picchu web app</span></div>'
+    if (s.at === 'onb') {
+      const [ill, t, d] = [['🗺️', 'Your city, through local eyes', "Discover what's happening around you: posts anchored to real places, not algorithms."], ['📍', 'One post per place', 'Only your best moment. No spam, no noise, just sharing from people who were actually there.'], ['🏅', 'Explore and collect', 'Post on a new place and earn a medal. Complete collections. See who knows your city best.']][s.slide]
+      return `${bar}<div class="scr"><div class="onb">${go('map', 'Skip', 'skip')}<div class="ill">${ill}</div><h2>${t}</h2><p>${d}</p><div class="dots">${[0, 1, 2].map((i) => `<i class="${i === s.slide ? 'f' : ''}"></i>`).join('')}</div>${go(s.slide < 2 ? 'slide' : 'map', s.slide < 2 ? 'Next' : 'Get started', 'b')}</div></div>`
+    }
+    const who = (k) => k === 'crew' ? 'Sunday riders' : PEOPLE[k][0], face = (k, z) => k === 'crew' ? `<span class="av" style="--s:${z}px;--c:#28406b">🚲</span>` : av(k, z)
+    const all = [...POSTS, ...s.mine]
+    let b = ''
+    if (s.at === 'map') b = `${map(night)}<span class="word tg">Picchu</span>${go('note:Search: coming with a real map', '🔍', 'ib find', 'aria-label="Search"')}<i class="me-dot"></i>
+      ${all.map((p, i) => s.follow && !['lea', 'sami'].includes(p.by) ? '' : go('story:' + i, p.cat, 'pin tri' + (p.hot ? ' hot' : ''), `style="left:${p.at[0]}%;top:${p.at[1]}%;--c:${p.c}" aria-label="${p.place}"`)).join('')}
+      <div class="pill">${go('all', 'All', 'chip', `aria-pressed="${!s.follow}"`)}${go('following', 'Following', 'chip', `aria-pressed="${s.follow}"`)}</div>`
+    if (s.at === 'chats') b = `<div class="fill page"><div class="hd"><h2>Messages</h2></div>${Object.keys(s.chats).map((k) => go('chat:' + k, `${face(k, 46)}<span><b>${who(k)}</b><small>${esc(s.chats[k].at(-1)[1])}</small></span>${s.seen[k] || k === 'lea' ? '' : `<em>${s.chats[k].length}</em>`}`, 'lrow')).join('')}</div>`
+    if (s.at === 'chat') b = `<div class="chd">${go('chats', '←', 'ib', 'aria-label="Back"')}${face(s.who, 34)} ${who(s.who)}</div>${bubbles(s.chats[s.who])}<form class="send"><input class="fld" name="t" placeholder="Message…" aria-label="Message" autocomplete="off"><button class="b" aria-label="Send">➤</button></form>`
+    if (s.at === 'medals') b = `<div class="fill page"><div class="hd"><h2>🏅 Medals</h2></div><div class="rx" style="margin:0 0 14px">${[['medals', 'Collection'], ['board', 'Leaderboard']].map(([k, t]) => go('tab:' + k, t, '', `aria-pressed="${s.tab === k}"`)).join('')}</div>${s.tab === 'medals'
+      ? `<div class="card stats"><div><b>${8 + s.mine.length}</b><span>Medals</span></div><div><b>1</b><span>Collection</span></div><div><b>#2</b><span>Among friends</span></div></div><h3>Collections</h3>${COLLS.map(([e, n, a, t]) => `<div class="card co">${e} <b>${n}</b><div class="prog"><i style="width:${a / t * 100}%"></i></div><span class="meta">${a}/${t} places</span></div>`).join('')}<h3>My medals</h3><div class="grid">${[['🌉', 'Old bridge'], ['🌿', 'River steps'], ['☕', 'Corner café'], ...s.mine.map((p) => ['✨', p.place])].map(([e, t]) => `<div class="card"><span>${e}</span>${t}</div>`).join('')}</div>`
+      : [['lea', 12], ['you', 8 + s.mine.length], ['sami', 6], ['nina', 3]].map(([k, n], i) => `<div class="lrow"><b style="width:20px">${i + 1}</b>${av(k, 40)}<span style="flex:1"><b>${PEOPLE[k][0]}</b></span><span style="color:hsl(45 96% 58%)">${n} 🏅</span></div>`).join('')}</div>`
+    if (s.at === 'me') b = `<div class="fill page" style="text-align:center"><div style="width:80px;margin:8px auto 10px">${av('you', 80)}</div><h2 style="font-size:21px">You</h2><p class="meta" style="margin-bottom:14px">Exploring one place at a time</p><div class="card stats"><div><b>${3 + s.mine.length}</b><span>Posts</span></div><div><b>${8 + s.mine.length}</b><span>Medals</span></div><div><b>24</b><span>Followers</span></div></div>${s.asked ? '' : `<div class="card co" style="text-align:left;display:flex;align-items:center;gap:10px">${av('nina', 38)}<span style="flex:1"><b>Nina</b><br><span class="meta">wants to follow you</span></span>${go('accept', 'Accept', 'b')}</div>`}${s.mine.map((p) => `<div class="card post" style="text-align:left">${art(p)}<div>${esc(p.text)}</div></div>`).join('')}</div>`
+    if (s.at === 'new') b = newPost('map')
+    if (s.sheet) b += `<div class="sheet" data-go="sheet"><div>${go('new', '<i>📷</i><span><b>New post</b><small>Share what\'s happening here</small></span>', 'sr')}${go('note:Places can be created once a week', '<i>📍</i><span><b>Create a place</b><small>Name a spot and set its radius</small></span>', 'sr')}</div></div>`
+    if (s.toast) b += `<div class="note" role="status">${s.toast}</div>`
+    if (s.story !== undefined) {
+      const p = all[s.story], on = !!s.like[s.story]
+      b += `<div class="story" style="--a:${p.a}">${p.e}${go('back', '', 'half', 'aria-label="Previous post"')}${go('fwd', '', 'half', 'aria-label="Next post"')}<div class="segs">${all.map((_, i) => `<i class="${i <= s.story ? 'f' : ''}"></i>`).join('')}</div><div class="st"><span>${p.cat} ${p.place}</span>${go('close', '✕', 'ib', 'aria-label="Close"')}</div>${go('heart', `❤️<small>${p.n + (on ? 1 : 0)}</small>`, 'heart', `aria-pressed="${on}" aria-label="Like"`)}<div class="sb"><div>${av(p.by)}<b>${PEOPLE[p.by][0]}</b><span class="meta">· ${p.t}</span></div>${esc(p.text)}</div></div>`
+    }
+    const unread = Object.keys(s.chats).filter((k) => k !== 'lea' && !s.seen[k]).length
+    const nav = [['map', '🗺', 'Map'], ['chats', '💬', 'Chat', cls === 'v4' && unread], ['sheet', '+', 'Post'], ['medals', '🏅', 'Medals'], ['me', '👤', 'Profile', !s.asked && 1]]
+    return `${bar}<div class="scr">${b}</div><div class="nav">${nav.map(([to, e, t, n]) => go(to, `<span>${e}</span>${t}${n ? `<sup>${n}</sup>` : ''}`, to === 'sheet' ? 'pub' : '', s.at === to ? 'aria-current="page"' : '')).join('')}</div>`
+  } })
+const APPS = [v1, v2, v3, full('v4', 'map'), full('v5', 'onb')]
+
+// ---- Le moteur commun --------------------------------------------------------
+const stage = $('#stage'), times = $('#times')
+function paint(a, focus) {
+  const old = $('.fill', a.el)?.scrollTop, was = a.last
+  a.el.innerHTML = a.view(a.s)
+  a.last = a.s.at
+  const m = $('.msgs', a.el); if (m) m.scrollTop = m.scrollHeight
+  const f = $('.fill', a.el); if (f && was === a.s.at) f.scrollTop = old ?? 0
+  if (focus) (focus === true ? null : [...a.el.querySelectorAll('[data-go]')].find((b) => b.dataset.go === focus))?.focus({ preventScroll: true })
+}
+function toast(a, text) { a.s.toast = text; clearTimeout(a.wait); a.wait = setTimeout(() => { a.s.toast = ''; paint(a) }, 2000) }
+function act(a, cmd) {
+  const s = a.s, [k, v, w] = cmd.split(':'), n = POSTS.length + s.mine?.length
+  const move = (at) => { s.at = at; s.drawer = s.sheet = s.radius = false; s.open = s.story = undefined }
+  if (k === 'toast' || k === 'note') { s.sheet = false; toast(a, cmd.slice(k.length + 1)) }
+  else if (['drawer', 'sheet', 'radius', 'friends', 'reqs'].includes(k)) s[k] = !s[k]
+  else if (k === 'chat') { move('chat'); s.who = v; s.chats[v] ??= [['', 'Hey!']]; if (s.seen) s.seen[v] = true }
+  else if (k === 'user') { move('user'); s.who = v }
+  else if (k === 'ask') { s.asked[s.who] = !s.asked[s.who]; toast(a, s.asked[s.who] ? 'Friend request sent' : 'Friend request deleted') }
+  else if (k === 'yes' || k === 'no') s.asked = k
+  else if (k === 'open') s.open = s.open === +v ? undefined : +v
+  else if (k === 'like') s.like[v + ':' + w] = !s.like[v + ':' + w]
+  else if (k === 'sort' || k === 'tab') s[k] = v
+  else if (k === 'slide') s.slide++
+  else if (k === 'all' || k === 'following') s.follow = k !== 'all'
+  else if (k === 'accept') s.asked = true
+  else if (k === 'story') s.story = +v
+  else if (k === 'fwd') s.story = s.story < n - 1 ? s.story + 1 : undefined
+  else if (k === 'back') s.story = Math.max(0, s.story - 1)
+  else if (k === 'close') s.story = undefined
+  else if (k === 'heart') s.like[s.story] = !s.like[s.story]
+  else move(k)
+  paint(a, cmd)
+  if (k === 'drawer' && s.drawer) $('[data-find]', a.el)?.focus({ preventScroll: true })
+}
+APPS.forEach((a, i) => {
+  const slide = document.createElement('section')
+  slide.className = 'slide'; slide.setAttribute('aria-label', VERSIONS[i].name)
+  a.el = document.createElement('div'); a.el.className = 'dev ' + a.cls
+  slide.append(a.el); stage.append(slide); paint(a)
+  a.el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-go]')
+    if (b && !(b.matches('.sheet') && e.target !== b)) act(a, b.dataset.go)
+  })
+  a.el.addEventListener('input', (e) => {
+    if (e.target.matches('[data-find]')) $('.found', a.el).innerHTML = a.found(e.target.value.trim())
+    if (e.target.matches('[data-km]')) { a.s.km = +e.target.value; $('#km', a.el).textContent = a.s.km + ' km' }
+  })
+  a.el.addEventListener('change', (e) => { if (e.target.matches('[data-km]')) paint(a) })
+  a.el.addEventListener('submit', (e) => {
+    e.preventDefault()
+    const text = e.target.elements.t.value.trim()
+    if (!text) return
+    if (e.target.matches('.send')) {
+      const who = a.s.who
+      a.s.chats[who].push(['me', text]); paint(a); $('.send input', a.el).focus({ preventScroll: true })
+      setTimeout(() => { a.s.chats[who].push(['', ['Haha, nice', 'On my way!', 'Send me the place', 'Demo mode: I always say that'][a.s.chats[who].length % 4]]); if (a.s.at === 'chat' && a.s.who === who) { const d = $('.send input', a.el)?.value, on = a.el.contains(document.activeElement); paint(a); const t = $('.send input', a.el); t.value = d; if (on) t.focus({ preventScroll: true }) } }, 1100)
+    } else {
+      const k = a.s.mine.length
+      a.s.mine.push({ by: 'you', e: '✨', a: 'linear-gradient(#3b82f6,#6366f1)', text, at: [44 + (k % 3) * 9, 50 - (k % 4) * 9], d: '20 m', t: 'now', n: 0, place: 'Right here', cat: '✨', c: 'hsl(45 90% 45%)', hot: 1 })
+      act(a, 'map'); if (a.view !== v3.view) { toast(a, '🏅 Medal earned: Right here'); paint(a) }
+    }
+  })
+})
+
+// ---- Passer d'une version à l'autre : glisser, flèches, ou la frise ----------
+let now = -1
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+let goal = 0
+function show(i) {
+  goal = Math.min(VERSIONS.length - 1, Math.max(0, i))
+  // Sans ça, relâcher la flèche fait revenir la page en arrière (aimantation du navigateur)
+  stage.classList.add('free')
+  stage.scrollTo({ left: goal * stage.clientWidth, behavior: calm.matches ? 'auto' : 'smooth' })
+  rest()
+}
+function rest() {
+  if (drag) return
+  if (stage.classList.contains('free')) { if (Math.abs(stage.scrollLeft - goal * stage.clientWidth) < 2) stage.classList.remove('free') }
+  else goal = now
+}
+for (const e of ['wheel', 'touchstart']) stage.addEventListener(e, () => stage.classList.remove('free'), { passive: true })
+function label(i) {
+  if (i === now || !VERSIONS[i]) return
+  now = i
+  $('#name').textContent = VERSIONS[i].name; $('#about').textContent = VERSIONS[i].about
+  $('#prev').disabled = i === 0; $('#next').disabled = i === VERSIONS.length - 1
+  ;[...times.children].forEach((b, k) => k === i ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'))
+  // Les écrans hors champ ne reçoivent pas le clavier
+  ;[...stage.children].forEach((x, k) => { x.inert = k !== i })
+}
+VERSIONS.forEach((v, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = v.when; b.onclick = () => show(i); times.append(b) })
+$('#prev').onclick = () => show(goal - 1); $('#next').onclick = () => show(goal + 1)
+stage.addEventListener('scroll', () => { label(Math.round(stage.scrollLeft / stage.clientWidth)); rest() })
+addEventListener('resize', () => { stage.scrollLeft = now * stage.clientWidth })
+addEventListener('keydown', (e) => {
+  if (e.target.matches('input, textarea') || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return
+  e.preventDefault(); show(goal + (e.key === 'ArrowRight' ? 1 : -1))
+})
+let drag = null, moved = false
+stage.addEventListener('pointerdown', (e) => { moved = false; if (e.pointerType === 'mouse' && e.button === 0 && !e.target.closest('input, textarea')) drag = { x: e.clientX, left: stage.scrollLeft, from: now } })
+addEventListener('pointermove', (e) => {
+  if (!drag) return
+  const d = e.clientX - drag.x
+  if (!moved && Math.abs(d) > 8) { moved = true; stage.classList.add('drag', 'free') }
+  if (moved) stage.scrollLeft = drag.left - d
+})
+addEventListener('pointerup', (e) => {
+  if (!drag) return
+  const { from, x } = drag, d = e.clientX - x; drag = null
+  if (!moved) return
+  stage.classList.remove('drag')
+  show(from + (Math.abs(d) > 60 ? -Math.sign(d) : 0))
+})
+stage.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false } }, true)
+label(0)
+</script>
+</body>
+</html>
