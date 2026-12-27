@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { holo } from './holograms'
 import { STACK } from './layout'
@@ -46,19 +47,20 @@ export function stackProps() {
     })
   }
 
-  // Firebase : la flamme du logo, en trois pans pliés, brûle dans une vasque au bord du quai
+  // Firebase : la flamme du logo actuel, tracé d'origine (256 x 322), brûle dans une vasque au bord du quai
   {
     const { x, z } = STACK.beacon, y = groundHeight(x, z - 3, 0.5), stone = std(0x2c3550, 0.2)
     add(new THREE.CylinderGeometry(0.35, 0.6, 1, 6), stone, x, y + 0.5, z); add(new THREE.CylinderGeometry(1.15, 0.45, 0.55, 6), stone, x, y + 1.25, z)
     add(new THREE.TorusGeometry(1.12, 0.05, 6, 6).rotateX(Math.PI / 2), glowMat(0xffa000, 2), x, y + 1.53, z)
     const fire = new THREE.Group(); fire.position.set(x, y + 1.45, z); group.add(fire)
-    // Points du logo, sur une grille de 24 dont l'axe y descend
-    const pan = (pts: [number, number][], color: number, power: number, front: number) => {
-      const o = flat(pts.map(([a, b]) => [((a - 12) / 24) * 3.6, ((23.8 - b) / 24) * 3.6]), glowMat(color, power), 0.06); o.position.z = front; fire.add(o)
+    const pan = (d: string, color: number, power: number) => {
+      const [path] = new SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg"><path d="${d}"/></svg>`).paths
+      fire.add(flat(path.subPaths[0].getPoints(12).map((q) => [((q.x - 128) / 322) * 4, ((322 - q.y) / 322) * 4]), glowMat(color, power), 0.12))
     }
-    pan([[3.32, 19.36], [6.2, 0.6], [6.7, 0.1], [7.27, 0.29], [10.2, 5.8]], 0xffa000, 1.25, 0)
-    pan([[3.32, 19.36], [11.5, 3.7], [12, 3.35], [12.5, 3.7], [14.6, 7.7]], 0xf57c00, 1.1, 0.08)
-    pan([[3.32, 19.36], [17.5, 5.07], [18.1, 4.95], [18.43, 5.36], [20.68, 19.36], [12.8, 23.7], [12, 23.9], [11.2, 23.7]], 0xffca28, 1.3, 0.16)
+    pan('M80.18 312.3c13.45 5.41 28.05 8.63 43.38 9.16 20.74.72 40.46-3.56 58.09-11.71-21.14-8.31-40.29-20.45-56.63-35.56-10.6 16.96-26.27 30.36-44.84 38.11Z', 0xff9100, 1.1)
+    pan('M125.01 274.19C87.71 239.69 65.07 189.75 66.99 134.97c.06-1.78.16-3.55.27-5.33-6.68-1.73-13.66-2.78-20.84-3.03-10.28-.36-20.23.91-29.62 3.56C6.84 147.61.83 167.63.08 189.07c-1.93 55.33 31.55 103.68 80.1 123.23 18.57-7.75 34.24-21.13 44.83-38.11Z', 0xffc400, 1.15)
+    pan('M125.01 274.19c8.68-13.88 13.94-30.15 14.55-47.69 1.61-46.12-29.39-85.79-72.31-96.86-.11 1.78-.2 3.55-.26 5.33-1.91 54.78 20.72 104.72 58.02 139.22Z', 0xff9100, 1.1)
+    pan('M134.76 0C110.32 19.58 91.02 45.4 79.35 75.14c-6.68 17.03-10.89 35.33-12.12 54.51 42.92 11.07 73.92 50.75 72.31 96.87-.61 17.53-5.89 33.79-14.54 47.68 16.34 15.12 35.49 27.26 56.63 35.56 42.44-19.61 72.55-61.83 74.3-111.76 1.13-32.35-11.3-61.18-28.87-85.52C208.52 86.74 134.76 0 134.76 0Z', 0xdd2c00, 1.25)
     const embers = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.06), glowMat(0xffa000, 2.4), 14), o = new THREE.Object3D(); embers.frustumCulled = false; fire.add(embers)
     ticks.push((t, bike) => {
       fire.rotation.y = Math.atan2(bike.x - x, bike.z - z)
