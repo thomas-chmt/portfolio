@@ -3,6 +3,7 @@ import { CRANES, crates, KAIJU, SHIP, WHEEL } from './layout'
 import { damp, seeded, wrapAngle } from './math'
 import { mergeStatic } from './merge'
 import { glow, glowMat, HAZE, NEON, tubes, type Line, type P3 } from './neon'
+import { ISLAND } from './island-ground'
 import { BAY, QUAY, WATER } from './terrain'
 import { canvasTexture } from './texture'
 import { groundHeight } from './world'
@@ -90,14 +91,17 @@ export function harbor(onRoar: () => void, onBlast: (x: number, z: number) => vo
   water.position.set(0, WATER, QUAY + 0.6 + 600)
   group.add(water)
   ticks.push((t) => { sea.uniforms.t.value = t })
-  // La limite de navigation : une file de bouées lumineuses, au lieu d'un mur
+  // La limite de navigation : des bouées lumineuses au lieu d'un mur. Elles ouvrent la baie et font le tour de l'île.
   {
-    const N = 25, float = new THREE.InstancedMesh(new THREE.ConeGeometry(0.75, 2, 8).translate(0, 0.7, 0), std(0x9c2358), N), lamp = new THREE.InstancedMesh(new THREE.SphereGeometry(0.3, 10, 8).translate(0, 1.95, 0), glowMat(0xffb03a, 3), N), o = new THREE.Object3D()
+    const spots: [number, number][] = [], R = ISLAND.sea + 1.5, open = Math.acos((ISLAND.z - BAY.z1 - 1.5) / R), turn = Math.PI * 2 - open * 2
+    for (let i = 0; i <= 60; i++) { const a = -Math.PI / 2 + open + (turn * i) / 60; spots.push([ISLAND.x + Math.cos(a) * R, ISLAND.z + Math.sin(a) * R]) }
+    for (const s of [-1, 1]) for (const x of [86, 95, 104]) spots.push([s * x, BAY.z1 + 1.5])
+    const N = spots.length, float = new THREE.InstancedMesh(new THREE.ConeGeometry(0.75, 2, 8).translate(0, 0.7, 0), std(0x9c2358), N), lamp = new THREE.InstancedMesh(new THREE.SphereGeometry(0.3, 10, 8).translate(0, 1.95, 0), glowMat(0xffb03a, 3), N), o = new THREE.Object3D()
     float.frustumCulled = lamp.frustumCulled = false
     group.add(float, lamp)
     ticks.push((t) => {
       for (let i = 0; i < N; i++) {
-        o.position.set((i - (N - 1) / 2) * 9, WATER + Math.sin(t * 1.3 + i * 1.7) * 0.18, BAY.z1 + 1.5); o.rotation.set(Math.sin(t + i) * 0.12, 0, Math.cos(t * 0.9 + i * 2) * 0.12)
+        o.position.set(spots[i][0], WATER + Math.sin(t * 1.3 + i * 1.7) * 0.18, spots[i][1]); o.rotation.set(Math.sin(t + i) * 0.12, 0, Math.cos(t * 0.9 + i * 2) * 0.12)
         o.updateMatrix(); float.setMatrixAt(i, o.matrix); lamp.setMatrixAt(i, o.matrix)
       }
       float.instanceMatrix.needsUpdate = lamp.instanceMatrix.needsUpdate = true
@@ -315,7 +319,7 @@ export function harbor(onRoar: () => void, onBlast: (x: number, z: number) => vo
     let clock = 0, awake = false, yaw = Math.PI
     const cold = new THREE.Color(0x1b3a58), hot = glow(NEON.cyan, 2.8)
     ticks.push((t, dt, bike) => {
-      const near = bike.z > 176 && bike.y > -2
+      const near = bike.z > 176 && bike.z < 415 && bike.y > -2
       if (near && !awake) clock = 5
       if (!near) volley = 0
       awake = near

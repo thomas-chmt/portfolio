@@ -22,6 +22,8 @@ npm run build
 - `src/world/holograms.ts` : baleine, dragon, méduses et VTT géants.
 - `src/world/merge.ts` : regroupe le décor fixe pour limiter les appels de rendu.
 - `src/world/giants.ts` : le ver, l'œil et le singe.
+- `src/world/island-ground.ts` : le relief de l'île au sud de la baie. `island.ts` : sa jungle, ses dinosaures, son volcan et les cinq œufs.
+- `src/world/pass.ts` : la colline entre la ville et le port, aplanie à la hauteur du pont, et ses deux routes.
 - `src/bike/boat.ts` : le catamaran que devient le vélo dans l'eau du port (sa conduite est dans `physics.ts`, `stepBoat`) ; la baie et ses pentes sont dans `terrain.ts`.
 - `graveyard/` : le code des vieux projets, lié depuis les tombes.
 - `src/world/ghost.ts` : le fantôme d'arcade (dôme, yeux, bas en vagues).

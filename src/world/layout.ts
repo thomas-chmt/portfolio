@@ -1,3 +1,5 @@
+import { roadAt } from './pass'
+import { DEN, FLOOR, HATCH, ISLAND, pathAt, SLEEPER } from './island-ground'
 import { type Dir, type Solid } from './solids'
 import { BORE, RUN } from './landing'
 import { seeded } from './math'
@@ -99,13 +101,13 @@ for (const z of [BORE.z0, BORE.z1 - 1]) {
   add('box', [BORE.x0, BORE.x1], [z, z + 1], 0, H, C.concrete, '+x', { plain: true, thick: H - BORE.top })
 }
 
-// --- Le pont : de la place aux collines du sud, au-dessus de la rue --------
-export const BRIDGE = { x0: 44.5, x1: 50.5, y: 12, up: 30, down: 62, end: 108, pylons: [6, 58], mast: 30 }
+// --- Le pont : à plat, de la place au sommet de la colline, au-dessus de la ville ---
+export const BRIDGE = { x0: 44.5, x1: 50.5, y: 6, z0: -20, end: 121, pylons: [18, 82], mast: 27 }
 {
   const x: [number, number] = [BRIDGE.x0, BRIDGE.x1], slab = { thick: 0.7 }
-  add('ramp', x, [-20, BRIDGE.up], 6, BRIDGE.y, C.slab, '+z', slab)
-  add('box', x, [BRIDGE.up, BRIDGE.down], 6, BRIDGE.y, C.slab, '+z', slab)
-  add('ramp', x, [BRIDGE.down, BRIDGE.end], 0.05, BRIDGE.y, C.slab, '-z', slab)
+  add('box', x, [BRIDGE.z0, BRIDGE.end], BRIDGE.y - slab.thick, BRIDGE.y, C.slab, '+z', slab)
+  // La culée : le pont se pose sur la colline
+  add('box', [x[0] - 1, x[1] + 1], [BRIDGE.end - 5, BRIDGE.end], 0, BRIDGE.y - 0.02, C.concrete, '+z', { plain: true })
 }
 
 // --- Looping, trampolines et bandes d'accélération -------------------------
@@ -117,7 +119,7 @@ export function loopPoint(a: number, x = LOOP.x) {
 }
 /** Deux raccourcis sur le mur de soutènement : le toit de la méga rampe et le sommet de la montagne. */
 export const PORTALS = { z: -20, gates: [{ x: -41.5, to: { x: -98, z: -70, yaw: 0 } }, { x: 42, to: { x: -4, z: -171, yaw: 1.3 } }] }
-export interface Pad { x: number; y: number; z: number; r: number; power: number }
+export interface Pad { x: number; y: number; z: number; r: number; power: number; /** Vitesse imposée vers +z : une catapulte, qui dépose toujours au même endroit. */ fling?: number }
 export const pads: Pad[] = [
   { x: -26, y: 0, z: 8, r: 2, power: 14 }, { x: VOLCANO.x, y: VOLCANO.top - VOLCANO.crater, z: VOLCANO.z, r: 1.9, power: 13 }, { x: -76, y: 0, z: 80, r: 2.2, power: 15 },
   { x: 8, y: 0, z: 62, r: 2.2, power: 15 }, { x: -55, y: 6, z: -30, r: 2, power: 13 }, { x: 64, y: 0, z: 8, r: 2, power: 14 },
@@ -157,7 +159,7 @@ for (const [x0, x1, h] of [[14, 42, 6.24], [56, 88, 7.84]]) {
 block(68, 90, -14, 16, 15, 20)
 
 // --- La ligne des toits ----------------------------------------------------
-// Le pont donne accès aux quatre toits nord ; chacun a son tremplin au-dessus de la rue.
+// Deux trampolines donnent accès aux quatre toits nord ; chacun a son tremplin au-dessus de la rue.
 // On atterrit sur un grand toit au sud, plat, sans rien derrière : on finit par le grand saut.
 {
   const [r0, r1, r2, r3, r4, r5] = buildings.map((b) => b.y + b.h)
@@ -166,8 +168,8 @@ block(68, 90, -14, 16, 15, 20)
     if (ya === yb) add('box', [x0, x1], [z0, z1], ya - 0.4, ya, C.slab, '+x', { thick: 0.4 })
     else add('ramp', [x0, x1], [z0, z1], Math.min(ya, yb), Math.max(ya, yb), C.slab, yb > ya ? '+x' : '-x', { thick: 0.4 })
   }
-  // Du pont vers les toits
-  deck(38.5, BRIDGE.x0, 36, 43, r1, BRIDGE.y); deck(BRIDGE.x1, 59.5, 36, 43, BRIDGE.y, r2)
+  // Deux catapultes dans la rue : elles déposent toujours au milieu du toit, quelle que soit la vitesse d'arrivée
+  pads.push({ x: 34, y: 0, z: 24, r: 2, power: 20, fling: 8.6 }, { x: 62, y: 0, z: 24, r: 2, power: 20.6, fling: 8.6 })
   // Passerelles au-dessus des ruelles
   deck(26.2, 29.8, 36, 44, r0, r1); deck(70.2, 73.8, 37, 42.5, r2, r3)
   buildings.slice(0, 6).forEach((b, i) => {
@@ -380,6 +382,8 @@ export const SPOTS = {
   booth: { x: -46, z: -46, clear: 0 },
   billboard: { x: -49, z: 90, clear: 13 },
 }
+/** La grande porte de la jungle, sur la plage nord. */
+export const ISLAND_GATE = { x: 4.3, z: 447 }
 function obstacle(x: number, z: number, hx: number, hz: number, h: number) {
   const y = groundBase(x, z)
   add('box', [x - hx, x + hx], [z - hz, z + hz], y, y + h, 0, '+x', { hidden: true })
@@ -396,7 +400,7 @@ export const GRAVES = [{ x: -14, z: 90 }, { x: -20, z: 90 }, { x: -8, z: 90 }, {
 for (const g of GRAVES) obstacle(g.x, g.z, 1.1, 0.25, 2.6)
 
 /** Obstacles ronds : troncs et lampadaires. */
-export interface Post { x: number; z: number; y: number; r: number; kind: 'tree' | 'lamp'; scale: number }
+export interface Post { x: number; z: number; y: number; r: number; kind: 'tree' | 'lamp' | 'palm'; scale: number }
 export const posts: Post[] = []
 for (const x of [-42, -10, 12, 40, 78]) posts.push({ x, z: -21.5, y: 6, r: 0.12, kind: 'lamp', scale: 1 })
 for (const x of [-70, -30, 25, 45, 66]) posts.push({ x, z: 20, y: 0, r: 0.12, kind: 'lamp', scale: 1 })
@@ -423,7 +427,7 @@ for (const x of [-60, -20, 20, 60]) posts.push({ x, z: 188, y: 0, r: 0.12, kind:
   for (let n = 0; n < 900 && posts.length < max; n++) {
     const x = -118 + rnd() * 236, z = 112 + rnd() * 165
     if (Math.abs(x) < 97 && z > 166) continue
-    if (Math.abs(x - PASS_X) < 9 && z < 176) continue
+    if (roadAt(x, z).dist < 7 || (x > 36 && x < 60 && z < 150)) continue
     if (posts.some((p) => Math.hypot(p.x - x, p.z - z) < 3.6)) continue
     posts.push({ x, z, y: terrainHeight(x, z), r: 0.32, kind: 'tree', scale: 0.8 + rnd() * 0.7 })
   }
@@ -445,7 +449,24 @@ for (let i = posts.length - 1; i >= 0; i--) if (posts[i].kind === 'tree' && Math
 // Ni sur le virage relevé, ni dans sa sortie
 for (let i = posts.length - 1; i >= 0; i--) {
   const { x, z, kind } = posts[i]
-  if (kind === 'tree' && x > -110 && x < -86 && z > 20 && z < 215 && (z < BORE.z0 + 2 || z > BORE.z1 - 2)) posts.splice(i, 1)
+  if (kind === 'tree' && x > -110 && x < -86 && z > 20 && z < 262 && (z < BORE.z0 + 2 || z > BORE.z1 - 2)) posts.splice(i, 1)
+}
+
+// L'île (dessinée dans island.ts) : le long-cou endormi, la porte, les palmiers
+{
+  const { x, z0, z1, z2, half, top } = SLEEPER
+  // La queue part au ras du sable, plus bas que la jungle : aucune marche
+  add('ramp', [x - half, x + half], [z0, z1], Math.min(...[-1, 0, 1].map((s) => terrainHeight(x + s * half, z0))) - 0.02, FLOOR + top, 0, '+z', { hidden: true })
+  add('box', [x - half, x + half], [z1, z2], FLOOR - 0.1, FLOOR + top, 0, '+z', { hidden: true })
+  for (const s of [-1, 1]) obstacle(ISLAND_GATE.x + s * 4.6, ISLAND_GATE.z, 0.8, 0.8, 9)
+  const rnd = seeded(83), open = (px: number, pz: number, r: number, qx: number, qz: number) => Math.hypot(px - qx, pz - qz) < r
+  for (let n = 0, made = 0; n < 1500 && made < 150; n++) {
+    const px = ISLAND.x0 + 14 + rnd() * 124, pz = ISLAND.z0 + 18 + rnd() * 116, y = terrainHeight(px, pz)
+    if (y < 0.5 || y > 9 || (pz < 450 && Math.abs(px - 1) < 14) || pathAt(px, pz).dist < 5 || open(px, pz, 13, DEN.x, DEN.z) || open(px, pz, 7, HATCH.x, HATCH.z)) continue
+    if (Math.abs(px - x) < 8 && pz > z0 - 30 && pz < z2 + 20) continue // l'élan, depuis l'eau, et la réception
+    if (posts.some((p) => p.kind === 'palm' && open(p.x, p.z, 3.4, px, pz))) continue
+    posts.push({ x: px, z: pz, y, r: 0.24, kind: 'palm', scale: 0.8 + rnd() * 0.6 }); made++
+  }
 }
 
 // Lampadaires de la salle d'arcade
@@ -460,7 +481,7 @@ export const spawns: Spawn[] = [
   { name: 'The harbour', x: PASS_X, z: 180, yaw: 0 },
   { name: 'The skatepark', x: -34, z: 47, yaw: -Math.PI / 2 },
   { name: 'The mega ramp', x: MEGA.x, z: -65, yaw: 0 },
-  { name: 'Bridge and rooftops', x: 47.5, z: 6, yaw: 0 },
+  { name: 'The bridge', x: 47.5, z: 6, yaw: 0 },
   { name: 'The summit', x: -4, z: -171, yaw: 1.3 },
   { name: 'The maze', x: -16, z: -8, yaw: Math.PI },
   { name: '88', x: -88, z: 26.9, yaw: Math.PI / 2 },

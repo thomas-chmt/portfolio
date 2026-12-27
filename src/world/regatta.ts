@@ -96,7 +96,7 @@ export class Regatta {
     this.arrow.position.set(target.x, WATER + 11 + Math.sin(t * 3) * 0.5, target.z)
     this.arrow.rotation.y = t * 1.5
     const far = Math.hypot(target.x - x, target.z - z)
-    this.guide.visible = boat && far > 9
+    this.guide.visible = boat && far > 9 && (this.next >= 0 || z < 395) // au large, on va vers l'île : la course se tait
     if (this.guide.visible) {
       const a = Math.atan2(target.x - x, target.z - z)
       this.guide.position.set(x + Math.sin(a) * 6, WATER + 0.9 + Math.sin(t * 5) * 0.15, z + Math.cos(a) * 6); this.guide.rotation.y = a

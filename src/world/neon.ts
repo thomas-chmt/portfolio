@@ -6,7 +6,8 @@ import { seeded } from './math'
 import { contour, isRound, profilePoints, solidHeight, type Solid } from './solids'
 import { canvasTexture } from './texture'
 import { buildable } from './outskirts'
-import { BAY, WATER } from './terrain'
+import { ISLAND } from './island-ground'
+import { BAY } from './terrain'
 import { groundHeight } from './world'
 
 /** Palette néon. `glow()` pousse une couleur au-dessus de 1 pour que le bloom l'attrape. */
@@ -166,8 +167,12 @@ function skyline() {
     const w = 20 + wall() * 14, back = s > 0 && z < 326 ? 11 : 0 // en retrait derrière la pente de l'est
     bay.push([s * (BAY.x + 3 + back + w / 2), z + 10, w, 19.9])
   }
-  // Et quelques tours seules au large, espacées : l'horizon passe entre elles
-  for (const [x, z] of [[-215, 500], [-120, 585], [-52, 700], [66, 640], [142, 520], [235, 610], [-300, 660], [330, 730]]) bay.push([x, z, 22 + wall() * 12, 22 + wall() * 12])
+  // Au large, deux rangs de tours serrées ferment la mer derrière l'île : pas d'horizon. [x, z, largeur, profondeur, cap]
+  const ring: [number, number, number, number, number][] = []
+  for (const [R, w, d] of [[142, 27, 24], [176, 32, 26]]) {
+    const open = Math.acos((ISLAND.z - 400) / R), turn = Math.PI * 2 - open * 2, n = Math.round((turn * R) / (w + 0.5))
+    for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + open + ((i + 0.5) / n) * turn; ring.push([ISLAND.x + Math.cos(a) * R, ISLAND.z + Math.sin(a) * R, (turn * R) / n - 0.4, d + wall() * 6, -a - Math.PI / 2]) }
+  }
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.ShaderMaterial({
     uniforms: { haze: { value: new THREE.Color(HAZE) } },
     vertexShader: `varying vec3 p; varying vec3 n; varying vec3 tint; varying float dist; varying float seed; varying float top;
@@ -188,7 +193,7 @@ function skyline() {
         gl_FragColor = vec4(mix(c, haze, clamp(fog, 0., .92)), 1.);
         #include <colorspace_fragment>
       }`,
-  }), N + bay.length)
+  }), N + bay.length + ring.length)
   const o = new THREE.Object3D(), colors = [NEON.pink, NEON.cyan, NEON.violet, NEON.cyan, NEON.orange].map((c) => new THREE.Color(c))
   for (let i = 0; i < N; i++) {
     const near = i < 90, w = 18 + rnd() * 30
@@ -204,20 +209,13 @@ function skyline() {
     o.updateMatrix(); mesh.setMatrixAt(N + i, o.matrix); mesh.setColorAt(N + i, colors[(i * 2) % 5])
   })
   mesh.frustumCulled = false
-  // Les tours de la mer flottent sur des pontons : une dalle sombre, un liseré à la ligne d'eau, un autre sur le bord
-  const slab = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x151a34, roughness: 0.5 }), bay.length)
-  const rims: Line[] = []
-  bay.forEach(([x, z, w, d], i) => {
-    const hx = w / 2 + 2.4, hz = d / 2 + (Math.abs(x) < 150 && z < BAY.z1 ? 0 : 2.4), top = WATER + 1.7, c = colors[(i * 2) % 5]
-    o.position.set(x, top - 2, z); o.scale.set(hx * 2, 4, hz * 2); o.updateMatrix(); slab.setMatrixAt(i, o.matrix)
-    for (const [y, power, t] of [[WATER + 0.12, 2.2, 0.35], [top, 1.4, 0.14]]) {
-      const p: P3[] = [[x - hx, y, z - hz], [x + hx, y, z - hz], [x + hx, y, z + hz], [x - hx, y, z + hz]], color = c.clone().multiplyScalar(power)
-      p.forEach((q, k) => { if (hz > d / 2 || k % 2) rims.push({ a: q, b: p[(k + 1) % 4], color, w: t }) })
-    }
+  // Elles sortent droit de l'eau
+  ring.forEach(([x, z, w, d, turn], i) => {
+    o.position.set(x, -30, z); o.rotation.y = turn; o.scale.set(w, (Math.hypot(x, z - ISLAND.z) > 160 ? 130 : 85) + wall() * 85, d)
+    o.updateMatrix(); mesh.setMatrixAt(N + bay.length + i, o.matrix); mesh.setColorAt(N + bay.length + i, colors[(i * 2) % 5])
   })
-  slab.frustumCulled = false
   const group = new THREE.Group()
-  group.add(mesh, slab, tubes(rims))
+  group.add(mesh)
   return group
 }
 

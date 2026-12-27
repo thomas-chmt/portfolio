@@ -21,15 +21,14 @@ export function infra() {
   const steel = std(0x222845, { metalness: 0.4 })
 
   // Pont à haubans
-  const deckY = (z: number) => z < BRIDGE.up ? 6 + ((z + 20) / (BRIDGE.up + 20)) * (BRIDGE.y - 6) : z < BRIDGE.down ? BRIDGE.y : BRIDGE.y - ((z - BRIDGE.down) / (BRIDGE.end - BRIDGE.down)) * (BRIDGE.y - 2.4)
   for (const [n, z] of BRIDGE.pylons.entries()) {
     const color = n ? NEON.pink : NEON.cyan, cx = (BRIDGE.x0 + BRIDGE.x1) / 2
     for (const [x, s] of [[BRIDGE.x0 - 0.9, -1], [BRIDGE.x1 + 0.9, 1]]) {
       add(box(1, BRIDGE.mast, 1.2), steel, x, BRIDGE.mast / 2, z)
       lines.push({ a: [x + s * 0.52, 0.3, z], b: [x + s * 0.52, BRIDGE.mast, z], color: glow(color, 2), w: 0.1 })
-      for (let k = 1; k <= 4; k++) for (const d of [-1, 1]) {
+      for (let k = 1; k <= 5; k++) for (const d of [-1, 1]) {
         const zd = z + d * k * 5.6
-        lines.push({ a: [x, BRIDGE.mast - 1 - (4 - k) * 1.6, z], b: [x - s * 0.9, deckY(zd), zd], color: glow(color, 1.1), w: 0.045 })
+        lines.push({ a: [x, BRIDGE.mast - 1 - (5 - k) * 1.5, z], b: [x - s * 0.9, BRIDGE.y, zd], color: glow(color, 1.1), w: 0.045 })
       }
     }
     for (const y of [BRIDGE.mast - 0.6, BRIDGE.mast - 7]) add(box(BRIDGE.x1 - BRIDGE.x0 + 1.8, 0.8, 0.9), steel, cx, y, z)

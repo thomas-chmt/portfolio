@@ -1,5 +1,7 @@
+import { ISLAND, islandHeight, onIsland } from './island-ground'
 import { boreMouth, BORE, carve, inBore } from './landing'
 import { clamp, lerp, smoothstep } from './math'
+import { grade, roadAt } from './pass'
 
 /** Terrain naturel : grille de 1 m, échantillonnée par triangle comme le mesh affiché. */
 export const TERRAIN = { x0: -130, x1: 130, z0: -200, z1: 330 }
@@ -7,6 +9,8 @@ export const TERRAIN = { x0: -130, x1: 130, z0: -200, z1: 330 }
 export const QUAY = 262, WATER = -0.8
 /** La baie où navigue le catamaran, fermée par des tours. */
 export const BAY = { x: 108, z1: 402 }
+/** Là où le catamaran peut aller : la baie, puis un grand cercle autour de l'île. */
+export const inSea = (x: number, z: number) => (z <= BAY.z1 && Math.abs(x) <= BAY.x) || Math.hypot(x - ISLAND.x, z - ISLAND.z) < ISLAND.sea
 /** Le col : la route qui relie le pont au port, par-dessus la crête. */
 export const PASS_X = 47.5
 const NX = TERRAIN.x1 - TERRAIN.x0 + 1
@@ -80,6 +84,7 @@ function rawHeight(x: number, z: number) {
   // Crête entre la ville et le port, creusée par le col.
   const ridge = smoothstep(108, 138, z) * (1 - smoothstep(142, 174, z)) * (0.72 - 0.4 * Math.exp(-(((x - PASS_X) / 13) ** 2)))
   y += Math.max(rim, ridge) * (15 + noise)
+  if (z > 90 && z < 200 && x > 20 && x < 90) y = grade(x, z, y)
   // La colline est taillée au bord de la réception de la méga rampe
   if (x < -60 && z > 20) y = Math.min(y, carve(x, z))
   // De chaque côté de la baie, la colline descend en pente douce jusque dans l'eau : c'est la cale du catamaran.
@@ -102,12 +107,13 @@ for (let j = 0; j < NZ; j++) {
       if (w > 0) y = lerp(y, trailHeight(s) - 0.05, w)
       trailDist[j * NX + i] = Math.min(8, dist)
     }
-    if (z > 106 && z < 174) trailDist[j * NX + i] = Math.min(8, Math.abs(x - PASS_X) * 0.8)
+    if (z > 90 && z < 200) trailDist[j * NX + i] = Math.min(8, roadAt(x, z).dist * 0.8)
     heights[j * NX + i] = y
   }
 }
 
 export function terrainHeight(x: number, z: number) {
+  if (onIsland(x, z)) return islandHeight(x, z)
   const fx = clamp(x - TERRAIN.x0, 0, NX - 1.001)
   const fz = clamp(z - TERRAIN.z0, 0, NZ - 1.001)
   const i = Math.floor(fx), j = Math.floor(fz)

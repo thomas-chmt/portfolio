@@ -12,6 +12,7 @@ import { Score } from './score'
 import { touchControls } from './touch'
 import { Portals } from './world/portals'
 import { PowerBlock } from './world/mushroom'
+import { Island } from './world/island'
 import { PacMaze } from './world/pacmaze'
 import { projectAt } from './world/projects'
 import { Discoveries, zones } from './world/zones'
@@ -43,8 +44,8 @@ world.scene.add(model.root, model.streak.mesh, model.car.fire)
 const block = new PowerBlock()
 const ghost = new PacMaze()
 const portals = new Portals()
-const online = new Online(), riders = new Riders(), regatta = new Regatta()
-world.scene.add(ghost.group, block.group, portals.group, riders.group, regatta.group)
+const online = new Online(), riders = new Riders(), regatta = new Regatta(), island = new Island(world.ground)
+world.scene.add(ghost.group, block.group, portals.group, riders.group, regatta.group, island.group)
 online.onCount = setOnline
 online.start()
 arcade.onWait = (game) => online.waitFor(game)
@@ -142,6 +143,13 @@ block.onEvent = (e) => {
   sound.block(e)
   if (e === 'grow') { score.add(400, 'mushroom'); showTrick('Super size!') }
 }
+island.onEvent = (e) => {
+  sound.island(e)
+  if (e === 'chomp') showTrick('Chomp!')
+  if (e === 'erupt') { score.add(500, 'erupt'); sound.trick(score.combo); showTrick('Eruption!') }
+  if (e === 'hatch') { score.award(2000); showTrick('It hatched!') }
+}
+island.onEgg = (n, total) => { sound.trick(n); score.award(300); showTrick(`Egg ${n}/${total}`) }
 ghost.onWrap = () => { sound.portal(); sync() }
 ghost.onPoints = (points, what) => {
   score.award(points)
@@ -216,6 +224,7 @@ function advance(real: number) {
   }
   ghost.update(bike, dt)
   block.update(bike, dt)
+  island.update(bike, dt)
   model.root.scale.setScalar(block.size)
   chase.size = block.size
   const a = acc / STEP
@@ -266,7 +275,7 @@ goTo(0)
 
 // Accès de debug, absent du build de production.
 if (import.meta.env.DEV) {
-  const game = { online, riders, regatta, ghost, block, score, finds, sound, bike, model, chase, input, goTo, advance, renderer, world, render: () => view.render() }
+  const game = { online, riders, regatta, island, ghost, block, score, finds, sound, bike, model, chase, input, goTo, advance, renderer, world, render: () => view.render() }
   Object.assign(window, { game })
   // Essais gardés sur cette machine
   for (const load of Object.values(import.meta.glob<(g: typeof game) => void>('./local/*.ts', { import: 'default' }))) void load().then((run) => run(game))

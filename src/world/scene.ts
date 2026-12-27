@@ -15,10 +15,11 @@ import { ceilingHeight } from './world'
 import { crazyStuff } from './crazy'
 import { easterEggs } from './easter'
 import { seeded } from './math'
+import { roadAt } from './pass'
 import { outskirts } from './outskirts'
 import { canvasTexture } from './texture'
 import { isRound, profilePoints, solidHeight, type Solid } from './solids'
-import { heights, inPit, terrainGrid, terrainHeight, TERRAIN, trail, trailAt, trailDist, PASS_X } from './terrain'
+import { heights, inPit, terrainGrid, terrainHeight, TERRAIN, trail, trailAt, trailDist } from './terrain'
 
 
 function terrainMesh() {
@@ -29,7 +30,7 @@ function terrainMesh() {
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
     const k = j * NX + i, x = TERRAIN.x0 + i, z = TERRAIN.z0 + j
     pos.set([x, heights[k], z], k * 3)
-    if ((z > -22 && Math.abs(x) <= 93 && (z <= 107 || z >= 173)) || (z > 100 && z < 180 && Math.abs(x - PASS_X) < 3)) c.copy(asphalt).multiplyScalar(0.97 + rnd() * 0.06)
+    if ((z > -22 && Math.abs(x) <= 93 && (z <= 107 || z >= 173)) || roadAt(x, z).dist < 3.2) c.copy(asphalt).multiplyScalar(0.97 + rnd() * 0.06)
     else c.copy(grass).lerp(dry, 0.5 + 0.5 * Math.sin(x * 0.13) * Math.cos(z * 0.17)).multiplyScalar(0.9 + rnd() * 0.18)
     col.set([c.r, c.g, c.b], k * 3)
   }
@@ -92,7 +93,7 @@ function terrainMesh() {
     group.add(m)
   }
   group.add(outskirts(ground))
-  return group
+  return { group, ground }
 }
 
 /** Bowl ou butte : une grille fine, plus claire vers le haut, et les murs extérieurs. */
@@ -514,7 +515,8 @@ export function buildScene(renderer: THREE.WebGLRenderer) {
   scene.environment = neonEnvironment(renderer)
   scene.environmentIntensity = 0.42
   scene.fog = new THREE.Fog(HAZE, 70, 400)
-  scene.add(terrainMesh(), solidsMesh(), buildingMeshes(), props(), decals(), backdrop())
+  const land = terrainMesh()
+  scene.add(land.group, solidsMesh(), buildingMeshes(), props(), decals(), backdrop())
   const eggs = easterEggs()
   const crazy = crazyStuff()
   const city = neonCity()
@@ -545,6 +547,8 @@ export function buildScene(renderer: THREE.WebGLRenderer) {
 
   return {
     scene,
+    /** La matière du sol, reprise par l'île. */
+    ground: land.ground,
     setRoar(f: (who: 'worm' | 'ape' | 'kaiju') => void) { onRoar = f },
     setGame(f: (what: 'dunk' | 'apple') => void) { onGame = f },
     setBlast(f: (x: number, z: number) => void) { onBlast = f },

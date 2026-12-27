@@ -15,7 +15,7 @@ const RATE = 20
 const SILENT = 65_000
 const COLORS = 8
 /** Limites de chaque valeur : x, y, z, cap, tangage, roulis, vitesse, guidon, drapeaux, points. Voir src/online.ts. */
-const RANGE: [number, number][] = [[-130, 130], [-25, 120], [-200, 410], [-1e4, 1e4], [-1e4, 1e4], [-4, 4], [-60, 60], [-1, 1], [0, 1023], [0, 99_999_999]]
+const RANGE: [number, number][] = [[-130, 130], [-25, 120], [-200, 610], [-1e4, 1e4], [-1e4, 1e4], [-4, 4], [-60, 60], [-1, 1], [0, 1023], [0, 99_999_999]]
 /** Les points sont annoncés par le jeu, sans preuve : à afficher seulement. */
 const POINTS = 9
 

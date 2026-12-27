@@ -1,7 +1,7 @@
 import type { Input } from '../input'
 import { clamp, damp, wrapAngle } from '../world/math'
 import { boosts, KAIJU, LOOP, loopPoint, pads, PORTALS } from '../world/layout'
-import { BAY, QUAY, terrainHeight, WATER } from '../world/terrain'
+import { inSea, QUAY, terrainHeight, WATER } from '../world/terrain'
 import { BOUNDS, ceilingHeight, groundHeight, HEAD, hitsPost } from '../world/world'
 
 export const STEP = 1 / 120
@@ -112,6 +112,13 @@ export class BikePhysics {
     this.vx = Math.sin(this.yaw) * this.speed; this.vz = Math.cos(this.yaw) * this.speed; this.vy = power
     this.y += 0.05; this.grounded = false; this.airTime = 0
     this.spin = this.flip = 0
+    return true
+  }
+
+  /** Renversé par plus gros que soi. Faux si on n'était pas en état de l'être. */
+  knock() {
+    if (this.crashed > 0 || this.loop >= 0 || this.boat) return false
+    this.crash()
     return true
   }
 
@@ -289,10 +296,10 @@ export class BikePhysics {
 
   /** Vrai si la coque ne peut pas être là : quai, cargo, plateformes, monstre, tours du large. */
   private aground(x: number, z: number) {
-    if (Math.abs(x) > BAY.x || z > BAY.z1 || (x - KAIJU.x) ** 2 + (z - KAIJU.z) ** 2 < 100) return true
+    if (!inSea(x, z) || (x - KAIJU.x) ** 2 + (z - KAIJU.z) ** 2 < 100) return true
     const land = terrainHeight(x, z)
     // Une pente douce laisse passer (c'est la cale) ; le bord du quai, lui, est un mur.
-    if (land > WATER && terrainHeight(x, z - 1) - terrainHeight(x, z + 1) > 1.2) return true
+    if (z < 340 && land > WATER && terrainHeight(x, z - 1) - terrainHeight(x, z + 1) > 1.2) return true
     // 8,6 m de tirant d'air : le mât ne passe pas sous les tremplins
     return groundHeight(x, z, WATER, 8.6) > Math.max(land, WATER) + 0.05 || (z < QUAY + 1 && Math.abs(x) < 92)
   }
@@ -385,6 +392,7 @@ export class BikePhysics {
     }
     for (const p of pads) {
       if (Math.abs(p.y - this.y) < 1.5 && (p.x - this.x) ** 2 + (p.z - this.z) ** 2 < p.r * p.r) {
+        if (p.fling) { this.yaw = 0; this.speed = p.fling }
         this.takeOff(p.power)
         this.y += 0.05
         this.compress = 1

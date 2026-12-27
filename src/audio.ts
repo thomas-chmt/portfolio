@@ -128,6 +128,12 @@ class Sound {
     if (e === 'bump') { this.tone(200, 90, 0.12, 0.3, 'square'); [520, 660, 780, 1040].forEach((f, i) => this.tone(f, f * 1.05, 0.09, 0.09, 'square', 0.1 + i * 0.07)) }
     else for (let i = 0; i < 6; i++) { const k = e === 'grow' ? i : 5 - i; this.tone(240 + k * 95, 330 + k * 120, 0.11, 0.12, 'square', i * 0.09) }
   }
+  island(e: 'roar' | 'chomp' | 'erupt' | 'hatch') {
+    if (e === 'roar') { this.tone(95, 210, 0.35, 0.35, 'sawtooth'); this.tone(210, 42, 1.3, 0.4, 'sawtooth', 0.3); this.burst(420, 1.5, 0.6, 'bandpass', 0.2) }
+    if (e === 'chomp') { this.burst(300, 0.16, 0.8); this.tone(140, 45, 0.25, 0.5, 'square') }
+    if (e === 'erupt') { this.burst(160, 1.4, 0.9); this.tone(70, 28, 1.1, 0.5); this.burst(900, 0.5, 0.3, 'bandpass') }
+    if (e === 'hatch') { this.burst(2400, 0.12, 0.4, 'bandpass'); [660, 880, 990, 1320].forEach((f, i) => this.tone(f, f * 1.12, 0.14, 0.14, 'triangle', 0.15 + i * 0.12)) }
+  }
   splash() { this.burst(900, 0.7, 0.5, 'bandpass'); this.burst(260, 0.5, 0.6); this.tone(420, 90, 0.35, 0.2) }
   timeJump(on: boolean) {
     if (!on) { this.tone(520, 90, 0.45, 0.16, 'sawtooth'); return }
