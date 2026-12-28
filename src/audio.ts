@@ -1,6 +1,6 @@
 import type { BikePhysics } from './bike/physics'
 import { clamp } from './world/math'
-import { SNOW } from './world/snow-ground'
+import { onPiste, SNOW } from './world/snow-ground'
 import { load, save } from './storage'
 
 /** Tous les sons sont synthétisés : aucun fichier à charger. */
@@ -11,6 +11,9 @@ class Sound {
   private roll!: { gain: GainNode; filter: BiquadFilterNode }
   private wind!: { gain: GainNode; filter: BiquadFilterNode }
   private rain!: GainNode
+  private tyre!: { gain: GainNode; filter: BiquadFilterNode }
+  private blades!: { gain: GainNode; filter: BiquadFilterNode }
+  private chop = 0
   private engine!: { gain: GainNode; tones: OscillatorNode[]; filter: BiquadFilterNode }
   private click = 0
   private paused = false
@@ -29,6 +32,9 @@ class Sound {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
     this.roll = this.layer('lowpass', 300)
     this.wind = this.layer('bandpass', 700)
+    this.tyre = this.layer('bandpass', 1500)
+    this.blades = this.layer('lowpass', 210)
+    this.tyre.filter.Q.value = 7
     this.ambience()
     this.engine = this.motor()
     document.addEventListener('visibilitychange', () => void (document.hidden || this.paused ? ctx.suspend() : ctx.resume()))
@@ -72,6 +78,13 @@ class Sound {
     save('muted', this.muted)
     if (this.ctx) this.out.gain.setTargetAtTime(this.muted ? 0 : 0.6, this.ctx.currentTime, 0.03)
     return this.muted
+  }
+
+  /** Les pales de l'hélicoptère, de 0 (loin) à 1 (dessous). */
+  chopper(near: number, dt: number) {
+    if (!this.ctx) return
+    this.chop = (this.chop + dt * 11) % 1
+    this.blades.gain.gain.setTargetAtTime(near * near * (this.chop < 0.4 ? 0.62 : 0.12), this.ctx.currentTime, 0.014)
   }
 
   private layer(type: BiquadFilterType, freq: number) {
@@ -171,6 +184,9 @@ class Sound {
     const { gain, tones, filter } = this.engine, pace = Math.abs(p.speed), gear = Math.min(5, Math.floor(pace / 8)), rev = 70 + gear * 9 + ((pace - gear * 8) / 8) * 75
     gain.gain.setTargetAtTime(driving ? 0.05 + (pedalling ? 0.035 : 0) : 0, t, 0.08)
     if (driving) { [1, 1.5, 2.01].forEach((k, i) => tones[i].frequency.setTargetAtTime(rev * k, t, 0.04)); filter.frequency.setTargetAtTime(500 + rev * (pedalling ? 9 : 4), t, 0.06) }
+    // Les pneus crient quand la monoplace glisse
+    const slide = driving && pace > 6 ? clamp((Math.abs(p.slip) - 0.1) / 0.4, 0, 1) : 0
+    this.tyre.gain.gain.setTargetAtTime(slide * 0.34, t, 0.05); this.tyre.filter.frequency.setTargetAtTime(1150 + pace * 16 + slide * 250, t, 0.06)
     this.rain.gain.setTargetAtTime(p.z < SNOW.line - 6 ? 0.004 : 0.022, t, 0.8) // la neige étouffe tout
     const riding = p.crashed <= 0
     const v = !riding ? 0 : p.grounded ? Math.abs(p.speed) : Math.hypot(p.vx, p.vy, p.vz)
@@ -179,8 +195,8 @@ class Sound {
     this.roll.filter.frequency.setTargetAtTime(160 + v * (dirtTrack ? 34 : 55), t, 0.05)
     this.wind.gain.gain.setTargetAtTime(clamp((v - 5) * 0.011, 0, 0.26) * (p.grounded ? 0.7 : 1.2), t, 0.12)
     this.wind.filter.frequency.setTargetAtTime(350 + v * 45, t, 0.12)
-    // Cliquetis de la roue libre
-    if (riding && !pedalling && !driving && v > 1) {
+    // Cliquetis de la roue libre (à skis, il n'y a plus de roue)
+    if (riding && !pedalling && !driving && v > 1 && !onPiste(p.x, p.y, p.z)) {
       this.click += v * dt * 1.6
       if (this.click > 1) { this.click %= 1; this.burst(4200, 0.018, 0.09, 'highpass') }
     }

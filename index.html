@@ -5,8 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>VTT Portfolio</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='12' fill='none' stroke='%23ff2e74' stroke-width='5'/><circle cx='16' cy='16' r='3' fill='%2319e0ff'/></svg>" />
+    <style>
+      /* Écran de chargement, écrit ici pour s'afficher tout de suite. Seule l'opacité est animée : les points continuent même quand la construction du monde occupe la page. */
+      html { background: #080a14; }
+      .boot { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; background: #080a14; color: #d8f7ff; font: 600 clamp(24px, 4vw, 44px)/1 ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace; transition: opacity .6s; }
+      .boot.done { opacity: 0; pointer-events: none; }
+      .boot i { font-style: normal; color: #19e0ff; will-change: opacity; animation: dot1 1.6s linear infinite; }
+      .boot i:nth-child(2) { animation-name: dot2; }
+      .boot i:nth-child(3) { animation-name: dot3; }
+      @keyframes dot1 { 0%, 19.9% { opacity: 0; } 20%, 100% { opacity: 1; } }
+      @keyframes dot2 { 0%, 39.9% { opacity: 0; } 40%, 100% { opacity: 1; } }
+      @keyframes dot3 { 0%, 59.9% { opacity: 0; } 60%, 100% { opacity: 1; } }
+    </style>
   </head>
   <body>
+    <div id="boot" class="boot" role="status" aria-label="Loading"><p>Hello world<i>.</i><i>.</i><i>.</i></p></div>
     <div id="app"></div>
     <div id="place" class="place"></div>
     <div id="trick" class="trick" role="status"></div>
@@ -19,11 +32,12 @@
         <dt><kbd>Shift</kbd></dt><dd>Sprint</dd>
         <dt><kbd>Space</kbd></dt><dd>Hold, then release to jump</dd>
         <dt>In the air</dt><dd><kbd data-key="KeyA">A</kbd><kbd>D</kbd> spin, <kbd>S</kbd> backflip, <kbd data-key="KeyW">W</kbd> frontflip</dd>
-        <dt><kbd>0</kbd> to <kbd>9</kbd></dt><dd>Go to: <kbd>1</kbd> plaza, <kbd>2</kbd> arcade, <kbd>3</kbd> harbour, <kbd>4</kbd> skatepark, <kbd>5</kbd> mega ramp, <kbd>6</kbd> bridge and roofs, <kbd>7</kbd> summit, <kbd>8</kbd> maze, <kbd>9</kbd> 88 km/h, <kbd>0</kbd> loop</dd>
+        <dt><kbd>0</kbd> to <kbd>9</kbd></dt><dd>Go to: <kbd>1</kbd> plaza, DeLorean and skatepark, <kbd>2</kbd> arcade, <kbd>3</kbd> docks, <kbd>4</kbd> Monaco start line, <kbd>5</kbd> mega ramp, <kbd>6</kbd> bike trail, <kbd>7</kbd> off-piste summit, <kbd>8</kbd> roofs, <kbd>9</kbd> maze, <kbd>0</kbd> boat race</dd>
         <dt>Mouse</dt><dd>Drag to look around, scroll to zoom</dd>
-        <dt>Subway</dt><dd>Three stops: ice lake, plaza, harbour. Ride up to the train when it stops and it takes you aboard, jump to hop off. You can ride the tunnel too, slowly</dd>
-        <dt>Monaco</dt><dd>Behind the plaza, through the chequered gate: you drive an F1 on the real circuit. With another rider online, a race starts by itself. <kbd>R</kbd> to leave</dd>
-        <dt>Summit</dt><dd>Behind it, a snowy slope: slalom, frozen lake and a chairlift back up</dd>
+        <dt>Subway</dt><dd>Four stops: ice lake, plaza, F1 start line, data docks. Ride up to the train when it stops and it takes you aboard, jump to hop off. You can ride the tunnel too, slowly</dd>
+        <dt>Monaco</dt><dd>The real circuit, open to bikes. At the start line, <kbd>F</kbd> gives you an F1: brake early, or hold brake and accelerate together to drift. Off the track, you have 10 seconds to ride back, and shortcuts never save time. With another rider online, a race starts by itself</dd>
+        <dt>Summit</dt><dd>Behind it, a snowy slope where your bike becomes skis: slalom, frozen lake and a chairlift back up. On the other side of the lake, a helicopter takes you to the highest peak: the whole mountain face is yours, pick any line down</dd>
+        <dt>Roofs</dt><dd>Start from the pizzeria on the plaza and follow the arrows: the roofs lead across the city, over the circuit and onto the giant snake</dd>
         <dt><kbd>E</kbd></dt><dd>Play or open the project on screen</dd>
         <dt><kbd>C</kbd></dt><dd>High or close camera</dd>
         <dt><kbd>R</kbd> <kbd>M</kbd></dt><dd>Reset the bike, mute the sound</dd>
@@ -36,10 +50,12 @@
     <ol id="ranking" class="ranking" aria-label="Top riders" hidden></ol>
     <div id="race" class="race" hidden></div>
     <button id="invite" class="invite" type="button" hidden><span><b id="invite-game"></b>: a rider wants a rival</span><span class="go"><kbd>J</kbd> Join</span></button>
+    <button id="offer" class="offer" type="button" hidden><span class="on-keys">Press <kbd>F</kbd> for an F1</span><span class="on-touch">Tap for an F1</span></button>
     <div id="finale" class="finale" role="status"></div>
     <div class="pads">
       <div id="stick" class="stick"><i></i></div>
       <div class="buttons">
+        <button type="button" id="unrace" hidden>Leave the F1</button>
         <button type="button" id="go">Next place</button>
         <button type="button" data-hold="sprint">Sprint</button>
         <button type="button" data-hold="hop" class="big">Jump</button>

@@ -1,4 +1,4 @@
-import { RUN } from './landing'
+import { BORES, RUN } from './landing'
 import * as THREE from 'three'
 import { buildings, cars, planters, posts, solids, VOLCANO, type Building } from './layout'
 import { glow, HAZE, neonCity, neonEnvironment, NEON } from './neon'
@@ -14,8 +14,8 @@ import { infra } from './infra'
 import { ceilingHeight } from './world'
 import { crazyStuff } from './crazy'
 import { easterEggs } from './easter'
-import { seeded } from './math'
-import { roadAt } from './pass'
+import { lerp, seeded } from './math'
+import { DASHES, paved, streetEdge, ZEBRAS } from './streets'
 import { fakeTunnel } from './fake'
 import { outskirts } from './outskirts'
 import { snowPaint, stitchNormals } from './snow'
@@ -23,7 +23,8 @@ import { SNOW } from './snow-ground'
 import { circuitDist, inTunnel, MOUTHS, roadUnder, TUBE } from './circuit-ground'
 import { canvasTexture } from './texture'
 import { isRound, profilePoints, solidHeight, type Solid } from './solids'
-import { heights, inPit, terrainGrid, terrainHeight, TERRAIN, trail, trailAt, trailDist } from './terrain'
+import { DOCKS, SEABED, SHORE } from './plan'
+import { asphalt as pavement, heights, holed, terrainGrid, terrainHeight, TERRAIN, trail, trailAt, trailDist } from './terrain'
 
 
 /** Vrai dans un des tunnels du circuit : il n'y pleut pas. */
@@ -37,39 +38,46 @@ function terrainMesh() {
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
     const k = j * NX + i, x = TERRAIN.x0 + i, z = TERRAIN.z0 + j
     pos.set([x, heights[k], z], k * 3)
-    if ((z > -22 && Math.abs(x) <= 93 && (z <= 107 || z >= 173)) || roadAt(x, z).dist < 3.2) c.copy(asphalt).multiplyScalar(0.97 + rnd() * 0.06)
+    if (z > -22 && heights[k] < 0.35) c.copy(asphalt).multiplyScalar(0.97 + rnd() * 0.06)
     else c.copy(grass).lerp(dry, 0.5 + 0.5 * Math.sin(x * 0.13) * Math.cos(z * 0.17)).multiplyScalar(0.9 + rnd() * 0.18)
     col.set([c.r, c.g, c.b], k * 3)
   }
-  const idx = new Uint32Array((NX - 1) * (NZ - 1) * 6)
-  let n = 0
-  for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) {
-    const a = j * NX + i, b = a + 1, cc = a + NX, d = cc + 1
-    // Le trou de la rampe qui descend à la salle d'arcade
-    if (inPit(TERRAIN.x0 + i + 0.5, TERRAIN.z0 + j + 0.5)) idx.set([a, a, a, a, a, a], n)
-    else idx.set([a, cc, b, b, cc, d], n)
-    n += 6
+  // Découpé en dalles qui partagent les mêmes sommets : seules celles à l'écran sont dessinées, sans le fond de la baie ni les trous
+  const tiles: { idx: THREE.BufferAttribute; ball: THREE.Sphere }[] = [], all: number[] = [], SIZE = 64
+  for (let tj = 0; tj < NZ - 1; tj += SIZE) for (let ti = 0; ti < NX - 1; ti += SIZE) {
+    const idx: number[] = [], i1 = Math.min(NX - 1, ti + SIZE), j1 = Math.min(NZ - 1, tj + SIZE)
+    let low = Infinity, high = -Infinity
+    for (let j = tj; j < j1; j++) for (let i = ti; i < i1; i++) {
+      const a = j * NX + i, b = a + 1, cc = a + NX, d = cc + 1, top = Math.max(heights[a], heights[b], heights[cc], heights[d])
+      if (top <= SEABED || holed(TERRAIN.x0 + i + 0.5, TERRAIN.z0 + j + 0.5)) continue
+      low = Math.min(low, heights[a], heights[d]); high = Math.max(high, top)
+      idx.push(a, cc, b, b, cc, d)
+    }
+    if (!idx.length) continue
+    for (const v of idx) all.push(v)
+    const w = i1 - ti, d = j1 - tj
+    tiles.push({ idx: new THREE.BufferAttribute(new Uint32Array(idx), 1), ball: new THREE.Sphere(new THREE.Vector3(TERRAIN.x0 + ti + w / 2, (low + high) / 2, TERRAIN.z0 + tj + d / 2), Math.hypot(w / 2, d / 2, (high - low) / 2 + 1)) })
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
   g.setAttribute('color', new THREE.BufferAttribute(col, 3))
-  g.setIndex(new THREE.BufferAttribute(idx, 1))
+  g.setIndex(new THREE.BufferAttribute(new Uint32Array(all), 1))
   g.computeVertexNormals()
   stitchNormals(g.attributes.normal)
-  g.setAttribute('trailDist', new THREE.BufferAttribute(trailDist, 1))
+  g.setAttribute('trailDist', new THREE.BufferAttribute(trailDist, 1)); g.setAttribute('asphalt', new THREE.BufferAttribute(pavement, 1))
   const ground = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })
   // Piste dessinée au pixel : terre et bord irrégulier.
   ground.onBeforeCompile = (sh) => {
     sh.uniforms.mouths = { value: MOUTHS.map((m) => new THREE.Vector4(m.x, m.y, m.z, m.yaw)) }
     sh.uniforms.mouthDepth = { value: MOUTHS.map((m) => new THREE.Vector2(m.depth + 9, m.slope)) }
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float trailDist; varying float vTrail; varying vec3 vGround;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTrail = trailDist; vGround = position;')
+      .replace('#include <common>', '#include <common>\nattribute float trailDist, asphalt; varying float vTrail, vPaved; varying vec3 vGround;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTrail = trailDist; vPaved = asphalt; vGround = position;')
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vTrail; varying vec3 vGround; uniform vec4 mouths[4]; uniform vec2 mouthDepth[4];')
+      .replace('#include <common>', '#include <common>\nvarying float vTrail, vPaved; varying vec3 vGround; uniform vec4 mouths[' + MOUTHS.length + ']; uniform vec2 mouthDepth[' + MOUTHS.length + '];')
       .replace('#include <color_fragment>', `#include <color_fragment>
         // Les bouches des tunnels du circuit sont percées ici
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < ${MOUTHS.length}; i++) {
           vec3 q = vGround - mouths[i].xyz; float far = q.x * sin(mouths[i].w) + q.z * cos(mouths[i].w), side = q.x * cos(mouths[i].w) - q.z * sin(mouths[i].w); q.y -= far * mouthDepth[i].y;
           if (far > -4. && far < mouthDepth[i].x && abs(side) < ${(TUBE.half + 1).toFixed(1)} && q.y > (far > -1. ? -1. : -.2) && q.y < ${(TUBE.height + 1).toFixed(1)}) discard;
         }
@@ -77,7 +85,10 @@ function terrainMesh() {
         float d = vTrail + wob;
         vec3 earth = mix(vec3(.085, .07, .16), vec3(.05, .04, .1), smoothstep(2.05, 2.15, d));
         diffuseColor.rgb = mix(earth, diffuseColor.rgb, smoothstep(2.5, 2.6, d));
-        float wild = smoothstep(.4, 1.6, vGround.y);`)
+        // Les rues : le même bitume que la ville basse, d'un bord net au milieu de la colline
+        float street = smoothstep(3.96, 4.04, vPaved);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${asphalt.toArray().map((v) => v.toFixed(4)).join(', ')}), street);
+        float wild = smoothstep(.4, 1.6, vGround.y) * (1. - street);`)
       // Bitume mouillé : des flaques lisses qui reflètent les néons.
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float wet = sin(vGround.x * .31 + sin(vGround.z * .23) * 2.) * sin(vGround.z * .37 + sin(vGround.x * .19) * 2.);
@@ -89,22 +100,21 @@ function terrainMesh() {
         totalEmissiveRadiance += mix(vec3(.02, .5, .62), vec3(.6, .06, .45), smoothstep(8., 38., vGround.y)) * iso * .55;
         float edge = 1. - smoothstep(.03, .08, abs(d - 2.52));
         totalEmissiveRadiance += vec3(2.2, .22, .8) * edge * wild;
+        // Le bord des rues, là où elles traversent l'herbe
+        totalEmissiveRadiance += vec3(.12, .3, .5) * (1. - smoothstep(.05, .05 + fwidth(vPaved) * 1.2, abs(vPaved - 4.32))) * smoothstep(.4, 1.6, vGround.y);
         // Hors de la map : les avenues de la ville, vues de loin
-        float away = smoothstep(150., 185., abs(vGround.x)) * (1. - wild) * step(-.3, vGround.y);
+        float away = smoothstep(8.2, 8.9, vTrail) * (1. - smoothstep(.4, 1.6, vGround.y)) * step(-.3, vGround.y);
         vec2 av = abs(fract(vGround.xz / vec2(46., 58.)) - .5), aw = fwidth(vGround.xz) / vec2(46., 58.);
         vec2 lane = 1. - smoothstep(vec2(.012), vec2(.012) + aw * 1.5, abs(av - .47));
         totalEmissiveRadiance += (vec3(1., .35, .16) * lane.x + vec3(.12, .7, 1.) * lane.y) * away * .7;`)
     snowPaint(sh)
   }
-  // Découpé en bandes qui partagent les mêmes sommets : seules celles à l'écran sont dessinées.
-  const group = new THREE.Group(), rows = NZ - 1, per = (NX - 1) * 6, step = 89
-  for (let j = 0; j < rows; j += step) {
-    const n = Math.min(step, rows - j), band = new THREE.BufferGeometry()
-    for (const name of Object.keys(g.attributes)) band.setAttribute(name, g.attributes[name])
-    band.setIndex(new THREE.BufferAttribute(idx.subarray(j * per, (j + n) * per), 1))
-    const z = TERRAIN.z0 + j + n / 2
-    band.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 18, z), Math.hypot(NX / 2, n / 2, 26))
-    const m = new THREE.Mesh(band, ground)
+  const group = new THREE.Group()
+  for (const { idx, ball } of tiles) {
+    const part = new THREE.BufferGeometry()
+    for (const name of Object.keys(g.attributes)) part.setAttribute(name, g.attributes[name])
+    part.setIndex(idx); part.boundingSphere = ball
+    const m = new THREE.Mesh(part, ground)
     m.receiveShadow = true
     group.add(m)
   }
@@ -243,17 +253,27 @@ function buildingMeshes() {
   const shop = [0x7a1f5c, 0x0f5f7a, 0x7a3d12].map((c) => new THREE.MeshStandardMaterial({ color: 0x10142a, emissive: c, emissiveIntensity: 0.9, roughness: 0.15 }))
   /** Vitrine et store rayé au pied des façades, côté rue. */
   const shopFront = (b: Building, w: number, d: number) => {
-    const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2
-    for (const s of b.front ? [-1] : [-1, 1]) {
-      block(w - 1, 2.5, 0.08, cx, b.y + 1.25, cz + s * (d / 2 + 0.03), shop[index % 3])
-      const a = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.6, 1.7), awnings[index % 3])
-      a.position.set(cx, b.y + 2.75, cz + s * (d / 2 + 0.7))
+    const cz = (b.z0 + b.z1) / 2
+    // En pente, une boutique tous les quatre mètres, chacune à la hauteur du trottoir
+    const rise = b.rise ?? 0, n = Math.abs(rise) > 0.3 ? Math.round(w / 4.2) : 1, base = b.y + Math.max(0, -rise)
+    for (const s of b.front ? [-1] : [-1, 1]) for (let i = 0; i < n; i++) {
+      const x = b.x0 + (w * (i + 0.5)) / n, y = base + (rise * (i + (rise > 0 ? 1 : 0))) / n, wide = (w - (n > 1 ? 0.4 : 0)) / n
+      block(wide - (n > 1 ? 0.3 : 1), 2.5, 0.08, x, y + 1.25, cz + s * (d / 2 + 0.03), shop[index % 3])
+      const a = new THREE.Mesh(new THREE.PlaneGeometry(wide - (n > 1 ? 0 : 0.6), 1.7), awnings[index % 3])
+      a.position.set(x, y + 2.75, cz + s * (d / 2 + 0.7))
       a.rotation.set(-s * 1.05, s < 0 ? Math.PI : 0, 0, 'YXZ')
       if (s < 0) a.rotation.x = -1.05
       a.castShadow = true
       group.add(a)
     }
+    if (b.west) {
+      block(0.08, 2.5, d - 1, b.x0 - 0.03, b.y + 1.25, cz, shop[index % 3])
+      const a = new THREE.Mesh(new THREE.PlaneGeometry(d - 0.6, 1.7), awnings[index % 3])
+      a.position.set(b.x0 - 0.7, b.y + 2.75, cz); a.rotation.set(-1.05, -Math.PI / 2, 0, 'YXZ'); a.castShadow = true
+      group.add(a)
+    }
   }
+  const walls = new Map<number, THREE.Material>()
   const one = (b: Building) => {
     const w = b.x1 - b.x0, d = b.z1 - b.z0
     const g = new THREE.BoxGeometry(w, b.h, d)
@@ -262,7 +282,8 @@ function buildingMeshes() {
       const width = i < 8 ? d : w
       uv.setXY(i, uv.getX(i) * Math.round(width / 3) / 8, uv.getY(i) * Math.round(b.h / 3.2) / 8 + index * 0.25)
     }
-    const wall = new THREE.MeshStandardMaterial({ color: b.color, map: windows, emissive: 0xffffff, emissiveMap: lights, emissiveIntensity: 1.1, roughness: 0.55 })
+    const wall = walls.get(b.color) ?? new THREE.MeshStandardMaterial({ color: b.color, map: windows, emissive: 0xffffff, emissiveMap: lights, emissiveIntensity: 1.1, roughness: 0.55 })
+    walls.set(b.color, wall)
     const m = new THREE.Mesh(g, [wall, wall, roof, roof, wall, wall])
     m.position.set((b.x0 + b.x1) / 2, b.y + b.h / 2, (b.z0 + b.z1) / 2)
     m.castShadow = m.receiveShadow = true
@@ -271,7 +292,7 @@ function buildingMeshes() {
     parapet.position.set(m.position.x, b.y + b.h + (b.bare ? -0.1 : 0.1), m.position.z)
     group.add(parapet)
     if (!b.bare) roofDetails(b, w, d)
-    if (b.y < 1 && !b.plain) shopFront(b, w, d)
+    if ((b.y < 1 || b.rise !== undefined) && !b.plain) shopFront(b, w, d)
   }
   buildings.forEach(one)
   return mergeStatic(group)
@@ -327,16 +348,15 @@ function props() {
 
   // Touffes et cailloux décoratifs : trop petits pour gêner, ils donnent l'échelle et la vitesse
   const rnd = seeded(33), tufts: typeof posts = [], rocks: typeof posts = []
-  while (tufts.length < 900) {
-    const x = -112 + rnd() * 224, z = -185 + rnd() * 295
-    if (!(z < -63 || (z > -15 && (Math.abs(x) > 96 || z > 96)))) continue
-    if (z < -63 && trailAt(x, z).dist < 3.8) continue
-    if (Math.abs(x) > 104 && circuitDist(x, z) < 12) continue
+  for (let tries = 0; tufts.length < 1500 && tries < 20000; tries++) {
+    const x = -112 + rnd() * 500, z = -185 + rnd() * 450
+    if (z > -63 ? z < -40 || terrainHeight(x, z) < 1.2 || circuitDist(x, z) < 11 : Math.abs(x) > 112 || trailAt(x, z).dist < 3.8) continue
+    if (streetEdge(x, z) < 1 || (z > -63 && paved(x, z) > -0.6) || BORES.some((b) => x > b.x0 - 2 && x < b.x1 + 2 && z > b.from && z < b.to)) continue
     if (z > 0 && x > RUN.x0 - 1.5 && x < RUN.x1 + 1.5) continue // la réception de la méga rampe reste propre
     const p = { x, z, y: terrainHeight(x, z), r: 0, kind: 'tree' as const, scale: 0.6 + rnd() }
     if (z < SNOW.line) p.scale = 0 // la neige recouvre tout
     ;(tufts.length % 6 ? tufts : rnd() < 0.5 ? rocks : tufts).push(p)
-    if (rocks.length > 90) break
+    if (rocks.length > 150) break
   }
   instanced(new THREE.ConeGeometry(0.24, 0.42, 5), mat(0xffffff), tufts, 0.16, [0x12707c, 0x6a2f8a, 0x1f4f8a].map((c) => new THREE.Color(c)))
   instanced(new THREE.DodecahedronGeometry(0.32).scale(1.2, 0.7, 1), mat(0x3b4268), rocks, 0.08)
@@ -381,14 +401,14 @@ function decals() {
   const CREAM = '#d8f7ff', CORAL = '#ff2e74', TEAL = '#19a9d6', YELLOW = '#f4e52e'
 
   /** Peinture au sol, dessinée directement en mètres (x, z). */
-  const paint = (x0: number, x1: number, z0: number, z1: number, y: number, width: number, draw: (c: CanvasRenderingContext2D) => void) => {
+  const paint = (x0: number, x1: number, z0: number, z1: number, y: number, width: number, draw: (c: CanvasRenderingContext2D) => void, at = { x: 0, z: 0 }) => {
     const k = width / (x1 - x0)
     const t = canvasTexture(width, Math.round((z1 - z0) * k), (c) => { c.scale(k, k); c.translate(-x0, -z0); draw(c) })
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({ map: t, color: 0x8a8fa8, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.28, transparent: true, roughness: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     )
-    m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2)
+    m.position.set((x0 + x1) / 2 + at.x, y, (z0 + z1) / 2 + at.z)
     m.receiveShadow = true
     group.add(m)
   }
@@ -444,6 +464,19 @@ function decals() {
     c.strokeStyle = YELLOW; c.lineWidth = 0.8; for (let x = -110; x < 100; x += 2.4) { c.beginPath(); c.moveTo(x, 262); c.lineTo(x + 74, 188); c.stroke() }
     c.restore()
     for (const z of [217, 219.4, 221.8]) chevron(c, -71, z - 18, 1, 0, CREAM)
+  }, DOCKS)
+  // La route des docks, bien fléchée : l'avenue depuis la grand-rue, puis l'esplanade jusqu'à l'entrée
+  const TOUR: [number, number, number, number][] = [[92, 107, 14, 96], [107, 166, 187, 235]]
+  for (const [x0, x1, z0, z1] of TOUR) paint(x0, x1, z0, z1, 0.02, 1024, (c) => {
+    if (z0 < 100) {
+      for (const [a, col] of [[94.4, TEAL], [103.6, TEAL]] as [number, string][]) { c.fillStyle = col; c.fillRect(a - 0.12, 32, 0.24, 64) }
+      for (let z = 36; z < 94; z += 7) chevron(c, 99, z, 0, 1, TEAL)
+      for (const z of [44, 72]) { disc(c, 99, z, 2.6, '#0a0d1c'); drawIcon(c, 'fish', 99, z, 1.9, TEAL) }
+      return
+    }
+    c.strokeStyle = TEAL; c.lineWidth = 0.24; c.strokeRect(110, 189, 44, 44)
+    disc(c, 126, 218, 9, TEAL); disc(c, 126, 218, 8.4, '#12162a'); drawIcon(c, 'fish', 126, 218, 5.6, TEAL)
+    for (let x = 136; x < 164; x += 6) chevron(c, x, 199.5, 1, 0, TEAL)
   })
 
   // Place haute : rosace au départ, puis ligne d'élan du gap
@@ -460,19 +493,37 @@ function decals() {
   })
 
   // Rues : trottoirs peints, passages piétons, places de parking
-  for (let x = -88; x < 88; x += 6) flat(x, x + 3, 23.9, 24.1, 0x5f8fb0, 0.03)
+  for (let x = -88; x < 92; x += 6) flat(x, x + 3, 23.9, 24.1, 0x5f8fb0, 0.03)
   for (let z = 32; z < 90; z += 6) flat(48.9, 49.1, z, z + 3, 0x5f8fb0, 0.03)
   for (let i = 0; i < 7; i++) {
     flat(-4 + i * 1.4, -3.3 + i * 1.4, 19, 27, 0x5f8fb0, 0.03)
     flat(44.6 + i * 1.4, 45.3 + i * 1.4, 28.4, 31.4, 0x5f8fb0, 0.03)
   }
+  // Les rues du casino et de la colline : posés sur la pente
+  {
+    const mark = flats.get(0x5f8fb0)!, lay = (x: number, z: number, yaw: number, w: number, d: number) => {
+      const h = (k: number) => terrainHeight(x + Math.sin(yaw) * k * d * 0.5, z + Math.cos(yaw) * k * d * 0.5), m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), mark)
+      m.position.set(x, (h(1) + h(-1)) / 2 + 0.035, z); m.rotation.set(-Math.atan((h(1) - h(-1)) / d), yaw, 0, 'YXZ'); m.receiveShadow = true
+      group.add(m)
+    }
+    for (const p of DASHES) lay(p.x, p.z, p.yaw, 0.2, 3)
+    // Un passage piéton est plat : là où la rue se tord pour rejoindre la piste, le sol en couperait les bandes, on n'en peint pas
+    const level = (p: (typeof ZEBRAS)[number]) => {
+      const at = (a: number, b: number) => terrainHeight(p.x + Math.cos(p.yaw) * a + Math.sin(p.yaw) * b, p.z - Math.sin(p.yaw) * a + Math.cos(p.yaw) * b)
+      for (let a = 0.35 - p.half; a < p.half; a += 0.7) for (const b of [-0.65, 0, 0.65]) for (const e of [-0.35, 0, 0.35]) if (at(a + e, b) > lerp(at(a, -1.3), at(a, 1.3), (b + 1.3) / 2.6) + 0.03) return false
+      return true
+    }
+    for (const p of ZEBRAS) if (level(p)) for (let k = 0.7 - p.half; k < p.half - 0.3; k += 1.4) lay(p.x + Math.cos(p.yaw) * k, p.z - Math.sin(p.yaw) * k, p.yaw, 0.7, 2.6)
+  }
   for (let x = 14.5; x <= 42; x += 5.4) flat(x, x + 0.15, 29.4, 32, 0x5f8fb0, 0.03)
   for (let x = 58; x <= 86; x += 5.4) flat(x, x + 0.15, 29.4, 32, 0x5f8fb0, 0.03)
   // Liseré au bord de la place : on voit où le sol s'arrête
   for (const [x0, x1] of [[-92, -60], [-48, -8.4], [8.4, 27], [33, 44.5], [50.5, 59], [64, 92]]) flat(x0, x1, -20.45, -20.02, 0xf4e52e, 6.02)
-  // Boulevard du port et bord du quai
-  for (let x = -88; x < 88; x += 6) flat(x, x + 3, 180.9, 181.1, 0x5f8fb0, 0.03)
-  for (const [x0, x1] of [[-92, 3], [9, 58], [63, 66], [76, 92]]) flat(x0, x1, 261.3, 261.8, 0xf4e52e, 0.03)
+  // Le front de port et le bord des quais
+  for (let x = -40; x < 90; x += 6) flat(x, x + 3, 197.4, 197.6, 0x5f8fb0, 0.03)
+  const { front, gate, docks } = SHORE
+  for (const [x0, x1, z] of [[-88, -52.8, front], [-35.2, gate.x, front], [gate.x, 137.2, gate.z], [156.8, docks.x, gate.z], [docks.x, docks.x + 58, docks.z], [docks.x + 142, docks.x + 184, docks.z]]) flat(x0, x1, z - 0.8, z - 0.3, 0xf4e52e, 0.03)
+  for (const [x, z0, z1] of [[gate.x, front, gate.z], [docks.x, gate.z, docks.z]]) flat(x + 0.3, x + 0.8, z0, z1, 0xf4e52e, 0.03)
   flat(22.1, 37.9, 5.55, 5.98, 0xf4e52e, 5.02)
 
   // Barre métallique en haut de chaque courbe

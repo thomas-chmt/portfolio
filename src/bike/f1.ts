@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { glow, glowMat, NEON } from '../world/neon'
 
+const REAR = glow(0xff1c30, 3)
+
 /** Sur le circuit, le vélo devient une monoplace. */
 export class RaceCar {
   readonly group = new THREE.Group()
@@ -10,6 +12,9 @@ export class RaceCar {
   private neon = glowMat(NEON.cyan, 2.2)
   private rear = glowMat(0xff1c30, 3)
   private pop = 0
+  private last = 0
+  /** Freinage, de 0 à 1 : le feu arrière s'allume. */
+  private brake = 0
 
   constructor() {
     const std = (color: number, roughness = 0.5, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness })
@@ -55,7 +60,7 @@ export class RaceCar {
     add(box(1.1, 0.045, 0.34), paint, 0, 1.03, -2.1)
     add(box(1.06, 0.04, 0.22), carbon, 0, 0.88, -2.02)
     add(box(0.9, 0.035, 0.03), this.neon, 0, 1.06, -2.28)
-    add(box(0.16, 0.14, 0.05), this.rear, 0, 0.4, -2.12)
+    add(box(0.34, 0.16, 0.05), this.rear, 0, 0.4, -2.12)
     // Roues découvertes, avec un liseré de néon
     for (const z of [-1.55, 1.55]) for (const s of [-1, 1]) {
       const back = z < 0, r = back ? 0.37 : 0.34, w = back ? 0.42 : 0.32, hub = new THREE.Group(), spin = new THREE.Group()
@@ -78,6 +83,11 @@ export class RaceCar {
     if (!this.active) return
     for (const w of this.wheels) w.rotation.x += (speed / 0.35) * dt
     for (const f of this.front) f.rotation.y = steer * 0.3
+    // Vu de l'allure seule : marche aussi pour les voitures des autres
+    const slow = dt > 0 ? (this.last - speed) / dt : 0
+    this.last = speed
+    this.brake += ((slow > 9 && slow < 200 ? 1 : 0) - this.brake) * Math.min(1, dt * 12)
+    this.rear.color.copy(REAR).multiplyScalar(0.35 + 2.2 * this.brake)
     this.pop = Math.max(0, this.pop - dt * 2.4)
     this.group.scale.setScalar(1 + 0.35 * this.pop * Math.sin(this.pop * 9))
   }

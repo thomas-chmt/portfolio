@@ -1,7 +1,10 @@
 import * as THREE from 'three'
 import { graves, projects, type Project } from '../projects'
-import { buildings as b, GRAVES, HOOP, PARK, RACK, SPOTS, toHall } from './layout'
-import { HALL } from './terrain'
+import { HOOP, RACK, SNAKE } from './games-ground'
+import { buildings as b, GRAVES, SPOTS } from './layout'
+import { DOCK_BORE } from './landing'
+import { DOCKS } from './plan'
+import { HIGH } from './streets'
 import { drawIcon, type Icon } from './icons'
 import { glow, glowMat } from './neon'
 import { canvasTexture } from './texture'
@@ -9,32 +12,33 @@ import { canvasTexture } from './texture'
 interface Screen { x: number; y: number; z: number; ry: number; w: number; h: number; /** Hauteur du sol devant l'écran. */ ground: number; /** Distance de lecture. */ far?: number; /** Rayon de la zone de lecture. */ near?: number }
 const mid = (i: number): [number, number] => [(b[i].x0 + b[i].x1) / 2, (b[i].z0 + b[i].z1) / 2]
 const street = (i: number, y: number, w: number, h: number): Screen => ({ x: b[i].x0 - 0.12, y, z: mid(i)[1], ry: -Math.PI / 2, w, h, ground: 0 })
-/** Un écran de la salle d'arcade, donné dans le plan de la salle. */
-const hall = (s: Screen): Screen => ({ ...s, ...toHall(s.x, s.z), y: s.y + HALL.floor, ry: s.ry - Math.PI / 2, ground: HALL.floor })
 const SCREENS: Screen[] = [
   // Le studio : les projets sérieux, dans la première rue
   street(0, 4.4, 14, 6.4), street(4, 3.4, 13, 5),
   // Et plus loin dans le quartier, de part et d'autre de l'avenue sous le pont
   { x: b[1].x1 + 0.12, y: 4.4, z: mid(1)[1], ry: Math.PI / 2, w: 13, h: 5.6, ground: 0 }, street(5, 4, 13, 5),
   // Le port : la donnée, chaque projet sur sa pile de conteneurs
-  ...[[64.6, 195.84], [85.6, 195.84], [-42.4, 194.84], [-19.4, 192.84]].map(([x, z]) => ({ x, y: 2.7, z, ry: Math.PI, w: 11.6, h: 4.6, ground: 0 })),
+  ...[[64.6, 195.84], [85.6, 195.84], [-42.4, 194.84], [-19.4, 192.84]].map(([x, z]) => ({ x: x + DOCKS.x, y: 2.7, z: z + DOCKS.z, ry: Math.PI, w: 11.6, h: 4.6, ground: 0 })),
   // Celui-ci se cherche : une impasse du labyrinthe. Zone courte, pour que la fiche ne traverse pas les murs
-  { x: -66.72, y: 1.3, z: 203.1, ry: -Math.PI / 2, w: 5.1, h: 2.1, ground: 0, far: 6, near: 4.8 },
-  // La salle d'arcade, sous la ville : panneau de basket, flanc du serpent, fenêtre entre deux tuyaux, socle du Puissance 4
-  hall({ x: HOOP.x, y: 8.1, z: HOOP.board - 0.04, ry: Math.PI, w: 14.6, h: 7.8, ground: 0, far: 33 }),
-  hall({ x: 151.8, y: 5.7, z: PARK.road, ry: -Math.PI / 2, w: 11.6, h: 4.8, ground: 0 }),
-  hall({ x: 168, y: 5, z: -11.76, ry: 0, w: 17, h: 4.8, ground: 0 }),
-  hall({ x: RACK.x, y: 3.2, z: RACK.z - 0.76, ry: Math.PI, w: 11.6, h: 5.4, ground: 0 }),
+  { x: DOCKS.x - 66.72, y: 1.3, z: DOCKS.z + 203.1, ry: -Math.PI / 2, w: 5.1, h: 2.1, ground: 0, far: 6, near: 4.8 },
+  // Le quartier arcade, au bord du circuit : panneau de basket, écran au pied du serpent, façade de la rue des tuyaux, socle du Puissance 4
+  { x: HOOP.board - 0.04, y: HIGH.y + 8.1, z: HOOP.z, ry: -Math.PI / 2, w: 14.6, h: 7.8, ground: HIGH.y, far: 33 },
+  { x: SNAKE.screen.x, y: HIGH.y + SNAKE.screen.y, z: SNAKE.screen.z - 0.02, ry: Math.PI, w: SNAKE.screen.w, h: SNAKE.screen.h, ground: HIGH.y, near: 10.5 },
+  { x: 217.2, y: HIGH.y + 4.2, z: 104.18, ry: Math.PI, w: 14, h: 5.2, ground: HIGH.y },
+  { x: RACK.x - 0.76, y: HIGH.y + 3.2, z: RACK.z, ry: -Math.PI / 2, w: 11.4, h: 5.4, ground: HIGH.y },
   // Le grand immeuble de la place, l'ancienne arcade : ce site en façade, la boîte à outils derrière
   { x: mid(8)[0], y: 10.6, z: b[8].z1 + 0.12, ry: 0, w: 19, h: 7, ground: 6, far: 10, near: 11 }, { x: mid(8)[0], y: 9.6, z: b[8].z0 - 0.12, ry: Math.PI, w: 13, h: 5, ground: 6, far: 6, near: 7 },
 ]
 /** Un panneau néon par quartier. */
 const SIGNS: { text: string; icon: Icon; color: string; x: number; y: number; z: number; ry: number; w: number; h: number }[] = [
   { text: 'STUDIO', icon: 'bolt', color: '#b45cff', x: b[0].x0 - 0.12, y: 9.3, z: mid(0)[1], ry: -Math.PI / 2, w: 10, h: 2 },
-  { text: 'DATA DOCK', icon: 'fish', color: '#19e0ff', x: 64.6, y: 6.5, z: 195.84, ry: Math.PI, w: 11.6, h: 2 },
-  { text: 'DATA DOCK', icon: 'fish', color: '#19e0ff', x: -42.4, y: 6.5, z: 194.84, ry: Math.PI, w: 11.6, h: 2 },
-  // Dans la salle d'arcade, au-dessus de la rampe qui sort sur le port
-  { text: 'DATA DOCK', icon: 'fish', color: '#19e0ff', x: 4, y: HALL.floor + 9.4, z: HALL.z1 - 0.12, ry: Math.PI, w: 11.6, h: 2 },
+  { text: 'DATA DOCK', icon: 'fish', color: '#19e0ff', x: DOCKS.x + 64.6, y: 6.5, z: DOCKS.z + 195.84, ry: Math.PI, w: 11.6, h: 2 },
+  { text: 'DATA DOCK', icon: 'fish', color: '#19e0ff', x: DOCKS.x - 42.4, y: 6.5, z: DOCKS.z + 194.84, ry: Math.PI, w: 11.6, h: 2 },
+  // L'avenue des docks : au-dessus du tunnel, puis la grande porte à l'entrée du quartier
+  { text: 'DATA DOCK', icon: 'fish', color: '#19e0ff', x: (DOCK_BORE.x0 + DOCK_BORE.x1) / 2, y: 9.6, z: DOCK_BORE.z0 - 0.12, ry: Math.PI, w: 17.4, h: 3 },
+  { text: 'DATA DOCK', icon: 'fish', color: '#19e0ff', x: 166.5, y: 10.6, z: 200, ry: -Math.PI / 2, w: 17, h: 3 },
+  // Au bas de la rue qui monte au quartier arcade
+  { text: 'ARCADE', icon: 'joystick', color: '#ff2e74', x: 122.38, y: 8.6, z: 103, ry: -Math.PI / 2, w: 8.6, h: 2 },
 ]
 const areas = [
   ...SCREENS.map((s, i) => ({ project: projects[i], x: s.x + Math.sin(s.ry) * (s.far ?? 8), z: s.z + Math.cos(s.ry) * (s.far ?? 8), y: s.ground, r: s.near ?? 9, screen: s as Screen | null })),
@@ -125,19 +129,19 @@ export function projectScreens() {
     group.add(o)
   }
 
-  // Le grand panneau du skatepark indique les trois quartiers. Face au sud : l'est est à gauche.
+  // Le grand panneau du skatepark indique les trois quartiers et le départ du circuit. Face au sud : l'est est à gauche.
   {
     const w = 16.4, h = 5.8, W = 1180, H = 418
     const map = canvasTexture(W, H, (c) => {
       c.fillStyle = '#080a14'; c.fillRect(0, 0, W, H)
-      const rows: [string, Icon, string, number][] = [['DATA DOCK', 'fish', '#19e0ff', -Math.PI / 4], ['STUDIO', 'bolt', '#b45cff', -Math.PI / 2], ['ARCADE', 'joystick', '#ff2e74', (-Math.PI * 3) / 4]]
+      const rows: [string, Icon, string, number][] = [['DATA DOCK', 'fish', '#19e0ff', -Math.PI / 3], ['STUDIO', 'bolt', '#b45cff', -Math.PI / 2], ['ARCADE', 'joystick', '#ff2e74', -Math.PI / 2], ['MONACO F1', 'flag', '#ffe14d', Math.PI / 6]]
       c.textBaseline = 'middle'
       rows.forEach(([text, icon, color, turn], i) => {
-        const y = 78 + i * 131
-        c.save(); c.translate(130, y); c.rotate(turn); c.strokeStyle = color; c.lineWidth = 15; c.lineCap = c.lineJoin = 'round'
-        c.beginPath(); c.moveTo(0, 42); c.lineTo(0, -42); c.moveTo(-32, -10); c.lineTo(0, -42); c.lineTo(32, -10); c.stroke(); c.restore()
-        drawIcon(c, icon, 300, y, 44, color)
-        c.fillStyle = color; c.font = bungee(88); c.fillText(text, 400, y + 4)
+        const y = 62 + i * 98
+        c.save(); c.translate(130, y); c.rotate(turn); c.strokeStyle = color; c.lineWidth = 13; c.lineCap = c.lineJoin = 'round'
+        c.beginPath(); c.moveTo(0, 34); c.lineTo(0, -34); c.moveTo(-26, -8); c.lineTo(0, -34); c.lineTo(26, -8); c.stroke(); c.restore()
+        drawIcon(c, icon, 280, y, 35, color)
+        c.fillStyle = color; c.font = bungee(74); c.fillText(text, 370, y + 4)
       })
       c.strokeStyle = '#d8f7ff'; c.lineWidth = 8; c.strokeRect(4, 4, W - 8, H - 8)
     })

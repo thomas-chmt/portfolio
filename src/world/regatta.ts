@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { clamp } from './math'
 import { glow, NEON } from './neon'
-import { WATER } from './terrain'
+import { DOCKS, WATER } from './plan'
 
 /**
  * Le parcours du catamaran, [x, z, demi-largeur, et la direction de passage là où deux coques l'imposent] : une boucle entre les barges, le long du cargo, autour du monstre,
@@ -72,6 +72,7 @@ export class Regatta {
     this.guide = new THREE.Mesh(new THREE.ShapeGeometry(chevron).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: glow(NEON.acid, 2), side: THREE.DoubleSide }))
     this.guide.visible = false
     this.group.add(this.arrow, this.guide)
+    this.group.position.set(DOCKS.x, 0, DOCKS.z)
     this.paint()
   }
 
@@ -86,7 +87,9 @@ export class Regatta {
   }
   private stop() { if (this.next < 0) return; this.next = -1; this.passed = 0; this.paint() }
 
-  update(boat: boolean, x: number, z: number, t: number, dt: number) {
+  /** Le parcours est donné en coordonnées des docks (voir plan.ts). */
+  update(boat: boolean, wx: number, wz: number, t: number, dt: number) {
+    const x = wx - DOCKS.x, z = wz - DOCKS.z
     const { x: ox, z: oz } = this.last
     this.last = { x, z }
     // Entre le quai et le cargo, la porte la plus proche est derrière la coque : on montre d'abord la sortie
@@ -96,7 +99,7 @@ export class Regatta {
     this.arrow.position.set(target.x, WATER + 11 + Math.sin(t * 3) * 0.5, target.z)
     this.arrow.rotation.y = t * 1.5
     const far = Math.hypot(target.x - x, target.z - z)
-    this.guide.visible = boat && far > 9 && (this.next >= 0 || z < 395) // au large, on va vers l'île : la course se tait
+    this.guide.visible = boat && far > 9 && (this.next >= 0 || x > -112) // vers l'île ou le circuit, la course se tait
     if (this.guide.visible) {
       const a = Math.atan2(target.x - x, target.z - z)
       this.guide.position.set(x + Math.sin(a) * 6, WATER + 0.9 + Math.sin(t * 5) * 0.15, z + Math.cos(a) * 6); this.guide.rotation.y = a

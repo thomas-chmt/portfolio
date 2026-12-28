@@ -28,6 +28,8 @@ export interface Solid {
   thick?: number
   /** Pas de liseré néon. */
   plain?: boolean
+  /** Bord de trottoir : un liseré discret. */
+  curb?: boolean
   /** Bowl et butte : longueur de la courbe, arrondi du fond (ou du sommet), largeur de la plateforme (bowl), profondeur du cratère (butte). */
   run?: number
   round?: number

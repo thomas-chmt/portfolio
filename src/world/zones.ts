@@ -2,6 +2,7 @@ import type { BikePhysics } from '../bike/physics'
 import { load, save } from '../storage'
 import { onIsland } from './island-ground'
 import { inTunnel, roadUnder } from './circuit-ground'
+import { DOCKS } from './plan'
 import { SNOW_ZONE } from './snow-ground'
 import { APE, KAIJU, MEGA, SHIP, SPOTS, TUNNEL, WHEEL, WORM } from './layout'
 
@@ -28,14 +29,14 @@ export const zones: Zone[] = [
   { id: 'ghost', name: 'Le fantôme croqué', test: () => false },
   { id: 'dream', name: 'La toupie', test: near(MEGA.x + 5.4, -76, 3.5, 40) },
   { id: 'house', name: 'La maison aux ballons', test: near(74, -112, 9) },
-  { id: 'ship', name: 'Le cargo', test: (b) => b.grounded && b.y > 3.5 && b.x > SHIP.x0 && b.x < SHIP.x1 && b.z > SHIP.z0 && b.z < SHIP.z1 },
-  { id: 'wheel', name: 'La grande roue', test: near(WHEEL.x, WHEEL.z, 9) },
-  { id: 'kaiju', name: 'La bête de la baie', test: (b) => b.z > 246 && b.z < 400 && Math.abs(b.x - KAIJU.x) < 34 },
+  { id: 'ship', name: 'Le cargo', test: (b) => b.grounded && b.y > 3.5 && b.x > SHIP.x0 + DOCKS.x && b.x < SHIP.x1 + DOCKS.x && b.z > SHIP.z0 + DOCKS.z && b.z < SHIP.z1 + DOCKS.z },
+  { id: 'wheel', name: 'La grande roue', test: near(WHEEL.x + DOCKS.x, WHEEL.z + DOCKS.z, 9) },
+  { id: 'kaiju', name: 'La bête de la baie', test: (b) => Math.abs(b.z - KAIJU.z - DOCKS.z) < 80 && Math.abs(b.x - KAIJU.x - DOCKS.x) < 34 },
   { id: 'worm', name: 'Le ver des sables', test: near(WORM.x, WORM.z, 15) },
   { id: 'eye', name: "L'œil", test: near(83.6, 1, 17) },
   { id: 'ape', name: 'Le grand singe', test: near(APE.x, APE.z, 24, 12) },
   { id: 'island', name: "L'île mystérieuse", test: (b) => !b.boat && b.grounded && onIsland(b.x, b.z) },
-  { id: 'rainbow', name: 'Monaco', test: (b) => { const p = b.rail ? roadUnder(b.x, b.z) : null; return !!p && p.s > 70 && inTunnel(p.s) && Math.abs(p.y - b.y) < 1 } },
+  { id: 'rainbow', name: 'Monaco', test: (b) => { const p = roadUnder(b.x, b.z); return !!p && inTunnel(p.s) && Math.abs(p.y - b.y) < 1 } },
   // Débloqué en montant à bord de la rame
   { id: 'subway', name: 'Le métro', test: () => false },
   { id: 'snow', name: 'Le versant enneigé', test: (b) => b.grounded && !b.rail && b.z < SNOW_ZONE },

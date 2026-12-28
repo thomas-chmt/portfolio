@@ -37,6 +37,9 @@ export class ChaseCamera {
   /** Vrai face à un écran géant : la caméra descend et relève la tête pour le montrer en entier. */
   gaze = false
   private gazed = 0
+  /** Vrai sous l'hélicoptère : on recule et on descend, pour voir la machine et la vallée. */
+  aloft = false
+  private lofted = 0
   /** Vrai en monoplace : la caméra suit la route de près, sans se soucier du relief (elle passe dans les tunnels). */
   race = false
   /** Part de la distance réellement utilisée (1 = aucun obstacle). */
@@ -104,7 +107,8 @@ export class ChaseCamera {
 
   private follow(p: BikePhysics, pos: THREE.Vector3, dt: number) {
     const near = this.view === 'close', v = Math.abs(p.speed)
-    this.yaw += wrapAngle(p.yaw - this.yaw) * (1 - Math.exp(-7 * dt))
+    // En dérapage, elle suit la trajectoire plus que le nez : on voit la voiture de travers
+    this.yaw += wrapAngle(p.yaw - p.slip * 0.75 - this.yaw) * (1 - Math.exp(-7 * dt))
     this.idle += dt
     if (!this.dragging && this.idle > 0.6 && v > 2) { this.orbit.yaw = damp(this.orbit.yaw, 0, 3, dt); this.orbit.pitch = damp(this.orbit.pitch, 0, 3, dt) }
     const a = this.yaw + this.orbit.yaw, sx = -Math.sin(a), sz = -Math.cos(a), back = Math.min(7.4, (near ? 4.7 : 7) * clamp(this.orbit.zoom, 0.7, 1.2)), up = clamp((near ? 1.7 : 2.7) + this.orbit.pitch * 3, 0.8, 6)
@@ -137,7 +141,8 @@ export class ChaseCamera {
     const sx = -Math.sin(angle), sz = -Math.cos(angle)
 
     this.gazed = damp(this.gazed, this.gaze ? 1 : 0, 2.6, dt)
-    const baseD = lerp(view.dist + v * 0.16, 11 * clamp(1.05 / this.camera.aspect, 1, 1.9), this.gazed), baseH = lerp(view.height + v * 0.05, 3.2, this.gazed)
+    this.lofted = damp(this.lofted, this.aloft ? 1 : 0, 2, dt)
+    const baseD = this.lofted * 6.5 + lerp(view.dist + v * 0.16, 11 * clamp(1.05 / this.camera.aspect, 1, 1.9), this.gazed), baseH = lerp(lerp(view.height + v * 0.05, 3.2, this.gazed), 4.6, this.lofted)
     this.zoomed = damp(this.zoomed, this.drama, dt >= 1 ? 99 : 5, dt)
     this.sized = damp(this.sized, 1 + (this.size - 1) * 0.6, 3, dt)
     const radius = Math.hypot(baseD, baseH) * this.sized * lerp(this.orbit.zoom, 0.52, this.zoomed)
@@ -173,7 +178,7 @@ export class ChaseCamera {
     this.camera.position.set(cx, cy, cz)
 
     const ahead = view.ahead * Math.min(1, this.dist / view.dist)
-    this.look.set(pos.x - sx * ahead, damp(this.look.y, pos.y + lerp(view.look, 2.5, this.gazed) + this.zoomed * 0.75, 11, dt), pos.z - sz * ahead)
+    this.look.set(pos.x - sx * ahead, damp(this.look.y, pos.y + lerp(view.look, 2.5, this.gazed) + this.zoomed * 0.75 + this.lofted * 2.4, 11, dt), pos.z - sz * ahead)
     this.camera.lookAt(this.look)
     // Devant un écran, si un mur empêche de reculer (téléphone en portrait), on élargit le champ
     const blocked = clamp(2 * (1 - (this.dist * this.pull) / wantD), 0, 1)

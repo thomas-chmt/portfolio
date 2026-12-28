@@ -4,14 +4,16 @@ import { clamp, lerp, smoothstep } from './math'
  * L'île au sud de la baie : son relief seul, sans rien d'autre, pour que le terrain et la physique s'en servent.
  * Une plage tout autour, la jungle, et un volcan qu'on monte par une piste en spirale.
  */
-export const ISLAND = { x: 0, z: 484, x0: -76, x1: 76, z0: 408, z1: 560, sea: 112 }
-export const PEAK = { x: 6, z: 500, r: 30, h: 16.5, rim: 7.5, lava: 3.4 }
+/** Le milieu de l'île : tout le reste s'y rapporte. */
+const X = 14, Z = 326
+export const ISLAND = { x: X, z: Z, x0: X - 76, x1: X + 76, z0: Z - 76, z1: Z + 76, sea: 112 }
+export const PEAK = { x: X + 6, z: Z + 16, r: 30, h: 16.5, rim: 7.5, lava: 3.4 }
 /** Le long-cou endormi : sa queue est une rampe, son dos un tremplin. */
-export const SLEEPER = { x: 34, z0: 459, z1: 472, z2: 479, half: 2.2, top: 3.4 }
+export const SLEEPER = { x: X + 34, z0: Z - 25, z1: Z - 12, z2: Z - 5, half: 2.2, top: 3.4 }
 /** Le plat de la jungle. */
 export const FLOOR = 1.9
-export const DEN = { x: -27, z: 474 }
-export const HATCH = { x: -29, z: 506 }
+export const DEN = { x: X - 27, z: Z - 10 }
+export const HATCH = { x: X - 29, z: Z + 22 }
 
 /** Rayon de l'île dans la direction `a`. */
 export const shore = (a: number) => 53 + 4.5 * Math.sin(3 * a + 0.6) + 2.5 * Math.sin(5 * a + 2)
@@ -21,7 +23,7 @@ const cone = (r: number) => PEAK.h * smoothstep(0, 1, 1 - r / PEAK.r)
 export const path: [number, number][] = []
 {
   const N = 30
-  for (let i = 0; i < N; i++) { const k = i / N; path.push([lerp(0, PEAK.x, k) + Math.sin(k * Math.PI) * 2, lerp(431, PEAK.z - PEAK.r - 0.5, k)]) }
+  for (let i = 0; i < N; i++) { const k = i / N; path.push([lerp(X, PEAK.x, k) + Math.sin(k * Math.PI) * 2, lerp(Z - 53, PEAK.z - PEAK.r - 0.5, k)]) }
   const M = 220, TURNS = 1.55
   for (let i = 0; i <= M; i++) {
     const k = i / M, a = -Math.PI / 2 + k * TURNS * Math.PI * 2, r = lerp(PEAK.r + 0.5, PEAK.rim, k)
@@ -47,7 +49,7 @@ function shape(x: number, z: number) {
   y += cone(r)
   // La piste : à plat en travers, à la hauteur du flanc sous son axe
   const { dist, at } = pathAt(x, z), w = 1 - smoothstep(2.4, 5, dist)
-  if (w > 0 && at[1] > 442) y = lerp(y, FLOOR + cone(Math.hypot(at[0] - PEAK.x, at[1] - PEAK.z)), w)
+  if (w > 0 && at[1] > Z - 42) y = lerp(y, FLOOR + cone(Math.hypot(at[0] - PEAK.x, at[1] - PEAK.z)), w)
   // Le cratère
   return y - 3 * (1 - smoothstep(PEAK.lava - 0.4, PEAK.rim - 1.6, r))
 }
@@ -57,7 +59,7 @@ export const islandGrid = { NX, NZ, heights: new Float32Array(NX * NZ), trail: n
 for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
   const x = ISLAND.x0 + i, z = ISLAND.z0 + j, k = j * NX + i
   islandGrid.heights[k] = shape(x, z)
-  if (z > 432) islandGrid.trail[k] = Math.min(8, pathAt(x, z).dist)
+  if (z > Z - 52) islandGrid.trail[k] = Math.min(8, pathAt(x, z).dist)
 }
 
 /** Vrai dans le carré de mer qui contient l'île. */

@@ -6,7 +6,9 @@ import { seeded } from './math'
 import { contour, isRound, profilePoints, solidHeight, type Solid } from './solids'
 import { canvasTexture } from './texture'
 import { buildable } from './outskirts'
-import { BAY, setback, SHORE } from './terrain'
+import { edgeDist } from './plan'
+import { terrainHeight } from './terrain'
+import { frontage, HINTER, TOWERS } from './town'
 import { groundHeight } from './world'
 
 /** Palette néon. `glow()` pousse une couleur au-dessus de 1 pour que le bloom l'attrape. */
@@ -92,6 +94,12 @@ function edges() {
       for (let i = 0; i < n; i++) { const y = s.base + (h * (i + 1)) / n; lines.push({ a: at(s, i / n, y, 0), b: at(s, i / n, y, 1), color: c, w: 0.035 }) }
       continue
     }
+    if (s.curb) {
+      const c = glow(NEON.violet, 0.9), p = [at(s, 0, s.kind === 'box' ? s.top : s.base, 0), at(s, 1, s.top, 0), at(s, 1, s.top, 1), at(s, 0, s.kind === 'box' ? s.top : s.base, 1)]
+      // D'un tronçon à l'autre, pas de trait en travers
+      p.forEach((q, i) => { if (i % 2 === 0) lines.push({ a: q, b: p[(i + 1) % 4], color: c, w: 0.04 }) })
+      continue
+    }
     if (s.kind === 'box') {
       const curb = h < 0.2, c = curb ? glow(NEON.violet, 0.9) : glow(h < 1 ? NEON.acid : NEON.cyan, 1.7), w = curb ? 0.04 : 0.06
       const p: P3[] = [[s.x0, s.top, s.z0], [s.x1, s.top, s.z0], [s.x1, s.top, s.z1], [s.x0, s.top, s.z1]]
@@ -133,15 +141,21 @@ function edges() {
 
 /** Halos au sol : ils remplacent des dizaines de vraies lumières. */
 function pools() {
-  const list: { x: number; y: number; z: number; w: number; d: number; c: THREE.Color }[] = []
-  const add = (x: number, z: number, y: number, w: number, d: number, color: number, p: number) => list.push({ x, y: y + 0.045, z, w, d, c: glow(color, p) })
+  const list: { x: number; y: number; z: number; w: number; d: number; c: THREE.Color; /** Pentes du sol, le long de x et de z. */ sx: number; sz: number }[] = []
+  const add = (x: number, z: number, y: number, w: number, d: number, color: number, p: number, sx = 0, sz = 0) => list.push({ x, y: y + 0.045, z, w, d, c: glow(color, p), sx, sz })
   const cycle = [NEON.pink, NEON.cyan, NEON.violet, NEON.orange]
-  posts.filter((p) => p.kind === 'lamp').forEach((p, i) => add(p.x, p.y > 1 ? p.z - 3 : p.z, p.y, 11, p.y > 1 ? 8.8 : 11, i % 2 ? NEON.pink : NEON.cyan, 0.5))
+  // Ceux de la place sont tout au bord : leur halo recule. Dans les rues en pente, il suit la pente
+  posts.filter((p) => p.kind === 'lamp').forEach((p, i) => {
+    const plaza = p.y === 6 && p.z > -22, hill = !plaza && p.y > 0.3, sx = hill ? (terrainHeight(p.x + 3, p.z) - terrainHeight(p.x - 3, p.z)) / 6 : 0, sz = hill ? (terrainHeight(p.x, p.z + 3) - terrainHeight(p.x, p.z - 3)) / 6 : 0
+    add(p.x, plaza ? p.z - 3 : p.z, p.y + (hill ? 0.06 : 0), 11, plaza ? 8.8 : 11, i % 2 ? NEON.pink : NEON.cyan, 0.5, sx, sz)
+  })
   cars.forEach((c, i) => add(c.x, c.z, 0, c.alongX ? 6.5 : 4, c.alongX ? 4 : 6.5, cycle[i % 4], 0.8))
   pads.forEach((p) => add(p.x, p.z, groundHeight(p.x, p.z, p.y), p.r * 4.4, p.r * 4.4, NEON.cyan, 0.4))
   buildings.forEach((b, i) => {
-    if (b.y > 1 || b.plain) return
-    for (const z of b.front ? [b.z0 - 1.6] : [b.z0 - 1.6, b.z1 + 1.6]) add((b.x0 + b.x1) / 2, z, 0.16, b.x1 - b.x0 + 2, 6, cycle[i % 4], 0.45)
+    if ((b.y > 1 && b.rise === undefined) || b.plain) return
+    const rise = b.rise ?? 0, y = b.rise === undefined ? 0.16 : b.y + Math.abs(rise) / 2
+    for (const z of b.front ? [b.z0 - 1.6] : [b.z0 - 1.6, b.z1 + 1.6]) add((b.x0 + b.x1) / 2, z, y, b.x1 - b.x0 + 2, 6, cycle[i % 4], 0.45, rise / (b.x1 - b.x0))
+    if (b.west) add(b.x0 - 1.6, (b.z0 + b.z1) / 2, b.y - 0.3, 6, b.z1 - b.z0 + 2, cycle[i % 4], 0.45, rise / (b.x1 - b.x0))
   })
   const spot = canvasTexture(128, 128, (c) => {
     const g = c.createRadialGradient(64, 64, 0, 64, 64, 64)
@@ -153,7 +167,7 @@ function pools() {
     new THREE.MeshBasicMaterial({ map: spot, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, fog: false }), list.length,
   )
   const o = new THREE.Object3D()
-  list.forEach((p, i) => { o.position.set(p.x, p.y, p.z); o.scale.set(p.w, 1, p.d); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); mesh.setColorAt(i, p.c) })
+  list.forEach((p, i) => { o.position.set(p.x, p.y, p.z); o.rotation.set(-Math.atan(p.sz), 0, Math.atan(p.sx)); o.scale.set(p.w, 1, p.d); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); mesh.setColorAt(i, p.c) })
   mesh.computeBoundingSphere()
   return mesh
 }
@@ -161,30 +175,25 @@ function pools() {
 /** Mégatours à l'horizon : fenêtres calculées dans le shader, une seule géométrie. */
 function skyline() {
   const N = 230, rnd = seeded(23), wall = seeded(61)
-  // Le front de mer : des immeubles ordinaires sur des parcelles, alignés sur les rues, trois rangs de plus en plus hauts.
-  // Chaque rang bouche les rues du précédent : on ne voit jamais l'horizon. [x, z, largeur, profondeur, hauteur]
-  const city: [number, number, number, number, number][] = [], { lot, side, south } = SHORE
+  // Les immeubles qui ferment la map (`TOWERS`), puis deux rangs derrière, de plus en plus hauts.
+  // Chaque rang bouche les rues du précédent : on ne voit jamais l'horizon.
+  const city: { x: number; z: number; yaw: number; w: number; d: number; h: number }[] = []
   /** Un immeuble, parfois avec un étage en retrait ou une aile plus basse. */
-  const put = (x: number, z: number, w: number, d: number, h: number) => {
-    city.push([x, z, w, d, h])
+  const put = (x: number, z: number, yaw: number, w: number, d: number, h: number) => {
+    city.push({ x, z, yaw, w, d, h })
     const kind = wall()
-    if (kind < 0.34) city.push([x + (wall() - 0.5) * w * 0.25, z + (wall() - 0.5) * d * 0.25, w * (0.45 + wall() * 0.2), d * (0.45 + wall() * 0.2), h * (1.14 + wall() * 0.25)])
-    else if (kind < 0.5) city.push([x, z, w * 0.3, d * 0.3, h + 12 + wall() * 16])
+    if (kind < 0.34) city.push({ x: x + (wall() - 0.5) * w * 0.2, z: z + (wall() - 0.5) * w * 0.2, yaw, w: w * (0.45 + wall() * 0.2), d: d * (0.45 + wall() * 0.2), h: h * (1.14 + wall() * 0.25) })
+    else if (kind < 0.5) city.push({ x, z, yaw, w: w * 0.3, d: d * 0.3, h: h + 12 + wall() * 16 })
   }
   /** Des quartiers d'affaires et des quartiers bas : la ligne des toits monte et descend. */
   const district = (v: number) => 0.55 + 0.45 * Math.sin(v * 0.021 + 1.2) * Math.cos(v * 0.0083 + 0.4)
-  for (let row = 0; row < 3; row++) {
-    const tall = (v: number) => 30 + [26, 62, 104][row] + [58, 84, 110][row] * district(v + row * 90) * (0.35 + wall() * 0.8), deep = (row: number) => 20 + wall() * 7 + row * 3
-    for (const s of [-1, 1]) for (let z = (row % 2 ? 299 : 286); z < south + 60; z += lot) {
-      if (!row && z < 300) { put(s * (BAY.x + (s > 0 ? 25 : 14)), 308, 20, 8, 48); continue }
-      const open = z >= BAY.z1 - lot / 2, i = Math.round(z / lot), d = deep(row)
-      const face = (open ? side + (row ? 0 : setback(s < 0 ? 0 : 1, i)) : BAY.x + 3 + (row ? 0 : wall() * 7)) + (s > 0 && z < 326 ? 11 : 0) + row * 31
-      put(s * (face + d / 2), z + lot / 2, d, lot - (row ? 0.5 : 1 + wall() * 5), tall(z + (s > 0 ? 400 : 0)))
-    }
-    for (let x = -156 - (row % 2) * lot / 2; x < 156; x += lot) {
-      const i = Math.round((x + 520) / lot), d = deep(row), face = south + (row ? 0 : setback(2, i)) + row * 31
-      put(x + lot / 2, face + d / 2, lot - (row ? 0.5 : 1 + wall() * 5), d, tall(x + 900))
-    }
+  for (const o of TOWERS) put(o.x, o.z, o.yaw, o.w, o.d, o.y1 + 30)
+  for (const o of HINTER) put(o.x, o.z, o.yaw, o.w, o.d, o.y1 + 30)
+  for (const row of [1, 2]) for (const o of frontage(wall, row * 30, 1, 20 + row * 3)) {
+    // Pas dans la map : au coin de deux rues, le bord d'à côté prend le relais
+    const c = Math.cos(o.yaw), s = Math.sin(o.yaw)
+    if ([[1, 1], [1, -1], [-1, 1], [-1, -1]].some(([i, j]) => edgeDist(o.x + (c * o.w * i + s * o.d * j) / 2, o.z + (c * o.d * j - s * o.w * i) / 2) > -16)) continue
+    put(o.x, o.z, o.yaw, o.w, o.d, 30 + [62, 104][row - 1] + [84, 110][row - 1] * district(o.x + o.z + row * 90) * (0.35 + wall() * 0.8))
   }
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.ShaderMaterial({
     uniforms: { haze: { value: new THREE.Color(HAZE) } },
@@ -212,14 +221,14 @@ function skyline() {
     const near = i < 90, w = 18 + rnd() * 30
     // Une rue bordée de tours de chaque côté, puis la ville qui s'éloigne le long de la côte
     let x = 0, z = 0
-    do { x = (near ? 185 + rnd() * 75 : 270 + rnd() * 330) * (rnd() < 0.5 ? -1 : 1); z = -190 + rnd() * (near ? 480 : 760) } while (!buildable(x, z, w / 2))
+    do { x = near ? -330 + rnd() * 850 : -560 + rnd() * 1300; z = -190 + rnd() * (near ? 760 : 1000) } while (!buildable(x, z, w / 2))
     o.position.set(x, -30, z)
     o.scale.set(w, (near ? 60 : 90) + rnd() ** 2 * 190, 18 + rnd() * 30)
     o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); mesh.setColorAt(i, colors[i % 5])
   }
   // Ils sortent droit de l'eau
-  city.forEach(([x, z, w, d, h], i) => {
-    o.position.set(x, -30, z); o.scale.set(w, h, d)
+  city.forEach(({ x, z, yaw, w, d, h }, i) => {
+    o.position.set(x, -30, z); o.rotation.set(0, yaw, 0); o.scale.set(w, h, d)
     o.updateMatrix(); mesh.setMatrixAt(N + i, o.matrix); mesh.setColorAt(N + i, colors[(i * 7 + (i >> 2)) % 5])
   })
   mesh.frustumCulled = false
@@ -240,10 +249,9 @@ function traffic() {
   const tick = (t: number) => {
     list.forEach((c, i) => {
       if (c.lane < 3) {
-        const r = [165, 185, 250][c.lane], dir = c.lane % 2 ? -1 : 1, a = c.s * Math.PI * 2 + (dir * t * 24 * c.v) / r
-        o.position.set(Math.cos(a) * r, [66, 82, 105][c.lane] + c.dy, Math.sin(a) * r - 25)
+        const r = [292, 318, 372][c.lane], dir = c.lane % 2 ? -1 : 1, a = c.s * Math.PI * 2 + (dir * t * 24 * c.v) / r
+        o.position.set(90 + Math.cos(a) * r, [84, 100, 124][c.lane] + c.dy, 200 + Math.sin(a) * r)
         o.rotation.set(0, dir > 0 ? -a : Math.PI - a, 0)
-        o.position.z = Math.max(o.position.z, -25 + (o.position.z + 25) * (135 / r)) // au nord, elles tournent avant la vallée enneigée
       } else {
         const dir = c.lane === 3 ? 1 : -1, u = ((((c.s * 700 + t * 30 * c.v) % 700) + 700) % 700 - 350) * dir
         o.position.set(u, 58 + c.dy + (dir > 0 ? 6 : 0), dir > 0 ? 25 : 31); o.rotation.set(0, (dir * Math.PI) / 2, 0)

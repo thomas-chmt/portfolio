@@ -5,6 +5,8 @@ import { glow, glowMat, NEON } from '../world/neon'
 import { RaceCar } from './f1'
 import { TimeCar } from './car'
 import { Catamaran } from './boat'
+import { Skis } from './ski'
+import { onPiste } from '../world/snow-ground'
 import { Muncher } from './muncher'
 import { Streak } from './streak'
 import { Ragdoll } from './ragdoll'
@@ -62,6 +64,7 @@ export class BikeModel {
   readonly car = new TimeCar()
   readonly muncher = new Muncher()
   readonly boat = new Catamaran()
+  readonly ski = new Skis()
   readonly racer = new RaceCar()
   /** Vrai sur le circuit : une monoplace. */
   racing = false
@@ -87,7 +90,7 @@ export class BikeModel {
     this.paint = { hoodie, frame, neon: pink }
 
     this.root.add(this.body)
-    this.body.add(this.car.group, this.muncher.group, this.boat.group, this.racer.group)
+    this.body.add(this.car.group, this.muncher.group, this.boat.group, this.racer.group, this.ski.group)
 
     // Cadre
     const bb = V(0, 0.36, -0.06), seat = V(0, 0.8, -0.24), headTop = V(0, 0.86, 0.36), headLow = V(0, 0.74, 0.4), rear = V(0, WHEEL_R, -0.58)
@@ -189,6 +192,7 @@ export class BikeModel {
     this.paint.neon.color.copy(glow(color, 2.4))
     this.streak.tint(color)
     this.racer.tint(color)
+    this.ski.tint(color)
   }
   /** Remet le modèle à zéro avant qu'un autre visiteur l'utilise. */
   reset() {
@@ -199,6 +203,7 @@ export class BikeModel {
     if (this.racer.active) { this.racer.toggle(false); this.dress() }
     this.car.toggle(false)
     this.boat.toggle(false)
+    this.ski.group.visible = false
     this.muncher.group.visible = false
     this.dress()
   }
@@ -355,11 +360,14 @@ export class BikeModel {
 
   update(p: BikePhysics, pos: THREE.Vector3, pedalling: boolean, dt: number, eye: THREE.Vector3) {
     if (this.dying >= 0) return this.updateDeath(pos, eye, dt)
+    // La descente enneigée se fait à skis. Pendant une chute, on garde ce qu'on avait aux pieds
+    const ski = this.ski.group.visible
+    if (p.crashed <= 0 && ski !== (!p.boat && !this.racing && onPiste(pos.x, pos.y, pos.z, ski))) { this.ski.group.visible = !ski; if (this.car.active) this.setCar(false); this.dress(); this.puff(pos, 6) }
     this.pose(p, pos, pedalling && !p.boat && p.sliding <= 0, dt)
     const v = p.grounded ? Math.abs(p.speed) : Math.hypot(p.vx, p.vz)
     // 88 km/h pour se transformer, un peu moins pour redevenir vélo : pas de clignotement à la limite.
     this.carTime += dt
-    const on = p.crashed <= 0 && p.loop < 0 && !this.munching && !this.racing && !p.boat && p.sliding <= 0 && v * 3.6 >= (this.car.active ? 86 : 88)
+    const on = p.crashed <= 0 && p.loop < 0 && !this.munching && !this.racing && !this.ski.group.visible && !p.boat && p.sliding <= 0 && v * 3.6 >= (this.car.active ? 86 : 88)
     if (on !== this.car.active && (on || p.crashed > 0 || this.munching || this.racing || this.carTime > 0.4)) this.setCar(on)
     if (this.muncher.group.visible !== (this.munching && p.crashed <= 0)) { this.muncher.group.visible = !this.muncher.group.visible; this.dress() }
     if (this.munching) this.muncher.update(v, dt)
@@ -370,7 +378,7 @@ export class BikeModel {
     if (race !== this.racer.active) { this.racer.toggle(race); this.dress(); this.puff(pos, 5) }
     this.racer.update(v * (p.speed < 0 ? -1 : 1), p.steer, dt)
     this.car.update(pos, p.yaw, v, p.grounded, dt)
-    this.streak.update(this.tail.getWorldPosition(TAIL), this.car.active || this.munching || race || sail ? 0 : p.grounded ? Math.abs(p.speed) : Math.hypot(p.vx, p.vy, p.vz), dt)
+    this.streak.update(this.tail.getWorldPosition(TAIL), this.car.active || this.munching || race || sail || this.ski.group.visible ? 0 : p.grounded ? Math.abs(p.speed) : Math.hypot(p.vx, p.vy, p.vz), dt)
   }
 
   onCar: (on: boolean) => void = () => {}
@@ -382,11 +390,11 @@ export class BikeModel {
   }
   /** Cache le vélo et le rider quand une autre forme les remplace. */
   private dress() {
-    const plain = !this.car.active && !this.racer.active, sail = this.boat.group.visible
+    const plain = !this.car.active && !this.racer.active, sail = this.boat.group.visible, bare = sail || this.ski.group.visible
     this.under.position.y = sail ? -0.25 : 0.45 // sous le pont, sinon elle éblouit les jambes
     this.beam.position.z = sail || this.racer.active ? 2.8 : 0.5 // devant le mât, sinon il devient tout blanc
     this.torso.visible = this.head.visible = !this.muncher.group.visible
-    for (const o of this.body.children) if (o !== this.car.group && o !== this.muncher.group && o !== this.boat.group && o !== this.racer.group && !(o as THREE.Light).isLight) o.visible = plain && (!sail || o === this.rider)
+    for (const o of this.body.children) if (o !== this.car.group && o !== this.muncher.group && o !== this.boat.group && o !== this.racer.group && o !== this.ski.group && !(o as THREE.Light).isLight) o.visible = plain && (!bare || o === this.rider)
   }
 
   /** À bord du catamaran : assis sur le pont du côté opposé à la voile, ou dessous quand elle est droite. */
@@ -411,6 +419,22 @@ export class BikeModel {
     for (const a of this.arms) {
       const hand = sheet.clone().lerp(helm, (1 - a.side * k) / 2), shoulder = at(a.side * 0.18, 1.07 - c * 0.05, 0.05 - out + c * 0.1)
       const elbow = joint(shoulder, hand, 0.29, 0.28, V(a.side * 0.8, -0.6, -0.2).applyAxisAngle(UP, yaw))
+      stretch(a.upper, elbow, shoulder); stretch(a.lower, hand, elbow)
+    }
+  }
+
+  /** À skis : souple sur les genoux, puis en boule quand on accélère. */
+  private slide(p: BikePhysics, pushing: boolean, c: number, dt: number) {
+    const v = p.grounded ? Math.abs(p.speed) : Math.hypot(p.vx, p.vz), { hip, chest, hands } = this.ski.stance(v, pushing, p.grounded, c, p.lean, dt)
+    stretch(this.torso, hip, chest)
+    this.head.position.set(chest.x, chest.y + 0.2, chest.z + 0.12); this.head.rotation.set(0.05, p.steer * 0.35, p.lean * 0.4)
+    for (const l of this.legs) {
+      const h = V(hip.x + l.side * 0.1, hip.y, hip.z), ankle = V(l.side * 0.14, 0.17, -0.03), knee = joint(h, ankle, 0.43, 0.42, V(l.side * 0.12, 0.1, 1))
+      stretch(l.thigh, knee, h); stretch(l.shin, ankle, knee)
+      l.shoe.position.set(l.side * 0.14, 0.1, 0.03); l.shoe.rotation.set(0, 0, 0)
+    }
+    for (const a of this.arms) {
+      const hand = hands[a.side < 0 ? 0 : 1], shoulder = V(chest.x + a.side * 0.18, chest.y - 0.03, chest.z), elbow = joint(shoulder, hand, 0.29, 0.28, V(a.side, -0.4, -0.5))
       stretch(a.upper, elbow, shoulder); stretch(a.lower, hand, elbow)
     }
   }
@@ -447,6 +471,7 @@ export class BikeModel {
     this.crouch = damp(this.crouch, Math.min(1, p.preload * 0.9 + p.compress * 0.8 + (airborne ? 0.55 : 0)), 16, dt)
     const c = this.crouch
     if (this.boat.group.visible) return this.sit(p, c, dt)
+    if (this.ski.group.visible) return this.slide(p, pedalling, c, dt)
     if (this.legs[0].shoe.rotation.y) for (const l of this.legs) l.shoe.rotation.set(0, 0, 0)
     const bob = pedalling && p.grounded ? Math.sin(this.crankAngle * 2) * 0.018 : 0
     const hip = V(0, 1.1 - c * 0.13 + bob, -0.3 - c * 0.16)

@@ -15,11 +15,13 @@ const RATE = 20
 const SILENT = 65_000
 const COLORS = 8
 /** Limites de chaque valeur : x, y, z, cap, tangage, roulis, vitesse, guidon, drapeaux, points. Voir src/online.ts. */
-const RANGE: [number, number][] = [[-340, 340], [-25, 120], [-500, 640], [-1e4, 1e4], [-1e4, 1e4], [-4, 4], [-60, 60], [-1, 1], [0, 8191], [0, 99_999_999]]
+const RANGE: [number, number][] = [[-420, 420], [-25, 120], [-600, 640], [-1e4, 1e4], [-1e4, 1e4], [-4, 4], [-60, 60], [-1, 1], [0, 8191], [0, 99_999_999]]
 /** La course du circuit, lue dans les drapeaux : 512 quand on y roule, puis le tour en cours sur 3 bits (3 : arrivé). */
 const FLAGS = 8, DRIVING = 512, FINISHED = 3
 /** Délai avant le départ, pause entre deux courses, durée au plus. */
 const NOTICE = 8000, BREAK = 12_000, LONGEST = 300_000, SETTLE = 12_000
+/** Un pilote sorti de la piste a dix secondes pour y revenir : sa course l'attend un peu plus longtemps. */
+const RETURN = 11_000
 /** Les points sont annoncés par le jeu, sans preuve : à afficher seulement. */
 const POINTS = 9
 
@@ -46,7 +48,7 @@ export class MapRoom extends DurableObject<Env> {
   private riders = new Map<WebSocket, Rider>()
   private meters = new Map<WebSocket, Meter>()
   private changed = new Set<WebSocket>()
-  private race: { ids: number[]; from: number } | null = null
+  private race: { ids: number[]; from: number; seen: Map<number, number> } | null = null
   private again = 0
   private timer: ReturnType<typeof setTimeout> | null = null
 
@@ -105,16 +107,18 @@ export class MapRoom extends DurableObject<Env> {
   private referee() {
     const now = Date.now(), driving = [...this.riders.values()].filter((r) => r.state && r.state[FLAGS] & DRIVING)
     if (this.race) {
-      const { ids, from } = this.race, lap = (r: Rider) => r.state![FLAGS] >> 10
+      const { ids, from, seen } = this.race, lap = (r: Rider) => r.state![FLAGS] >> 10
       // Toujours au tour 0 bien après le départ : ce pilote est ressorti puis revenu, il ne court plus
       const still = driving.filter((r) => ids.includes(r.id) && (now < from + SETTLE || (lap(r) > 0 && lap(r) < FINISHED)))
-      if (still.length && now < from + LONGEST) return
+      for (const r of still) seen.set(r.id, now)
+      const back = [...this.riders.values()].some((r) => r.state && !(r.state[FLAGS] & DRIVING) && now - (seen.get(r.id) ?? 0) < RETURN)
+      if ((still.length || back) && now < from + LONGEST) return
       this.race = null; this.again = now + BREAK
     }
     if (driving.length < 2 || now < this.again) return
     // L'ordre sur la grille change à chaque fois
     const ids = driving.map((r) => r.id).sort(() => Math.random() - 0.5)
-    this.race = { ids, from: now + NOTICE }
+    this.race = { ids, from: now + NOTICE, seen: new Map() }
     this.send(['race', NOTICE, ids])
   }
 
@@ -137,7 +141,7 @@ export class MapRoom extends DurableObject<Env> {
     if (!rider) return
     this.riders.delete(ws); this.meters.delete(ws); this.changed.delete(ws)
     // Son numéro peut resservir : le suivant n'est pas dans la course
-    if (this.race) this.race.ids = this.race.ids.filter((id) => id !== rider.id)
+    if (this.race) { this.race.ids = this.race.ids.filter((id) => id !== rider.id); this.race.seen.delete(rider.id) }
     // Une connexion pas encore refermée est toujours là au réveil : sans ça, le rider reviendrait en fantôme
     try { ws.serializeAttachment(null) } catch { /* déjà fermée */ }
     this.send(['bye', rider.id])

@@ -5,7 +5,7 @@ import { holo } from './holograms'
 import { STACK } from './layout'
 import { mergeStatic } from './merge'
 import { glow, glowMat } from './neon'
-import { WATER } from './terrain'
+import { DOCKS, WATER } from './plan'
 import { canvasTexture } from './texture'
 import { groundHeight } from './world'
 
@@ -134,7 +134,7 @@ export function stackProps() {
     add(mergeGeometries(fins)!, fm, 0, 0, 0, dolphin); group.add(dolphin)
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: glow(0x6fe8ff, 1.4), transparent: true, depthWrite: false })); group.add(ring)
     ticks.push((t) => {
-      const every = 6, n = Math.floor(t / every), k = (t - n * every) / 1.9, yaw = n * 2.1, x = 50 + Math.sin(n * 1.7) * 5, z = 350 + Math.cos(n * 2.3) * 5
+      const every = 6, n = Math.floor(t / every), k = (t - n * every) / 1.9, yaw = n * 2.1, x = DOCKS.x + 50 + Math.sin(n * 1.7) * 5, z = DOCKS.z + 350 + Math.cos(n * 2.3) * 5
       const s = (k - 0.5) * 11
       dolphin.visible = k < 1
       dolphin.position.set(x + Math.sin(yaw) * s, WATER - 1.8 + Math.sin(Math.min(1, k) * Math.PI) * 5.6, z + Math.cos(yaw) * s)
@@ -184,7 +184,7 @@ export function stackProps() {
       const wave = 'M27 0c-7.2 0-11.7 3.6-13.5 10.8 2.7-3.6 5.85-4.95 9.45-4.05 2.054.513 3.522 2.004 5.147 3.653C30.744 13.09 33.808 16.2 40.5 16.2c7.2 0 11.7-3.6 13.5-10.8-2.7 3.6-5.85 4.95-9.45 4.05-2.054-.513-3.522-2.004-5.147-3.653C36.756 3.11 33.692 0 27 0z'
       c.scale(16, 14); c.translate(5, 2); c.fillStyle = '#3aa9cf'; c.fill(new Path2D(wave)); c.translate(-13.5, 16.2); c.fill(new Path2D(wave))
     }) })
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), paint); wall.position.set(12.44, 1.75, 213); wall.rotation.y = -Math.PI / 2; group.add(wall)
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), paint); wall.position.set(DOCKS.x + 12.44, 1.75, DOCKS.z + 213); wall.rotation.y = -Math.PI / 2; group.add(wall)
   }
 
   group.add(mergeStatic(fixed))

@@ -52,7 +52,7 @@ const toolbox = (c: C) => {
   c.fillStyle = '#f4e52e'; c.fillRect(-0.13, 0.02, 0.26, 0.26)
 }
 
-/** Dans l'ordre des écrans de world/projects.ts : le studio, le port, puis la salle d'arcade. */
+/** Dans l'ordre des écrans de world/projects.ts : le studio, le port, puis le quartier arcade. */
 export const projects: Project[] = [
   { name: 'Peeky', tag: 'Go out. Meet. Repeat.', text: 'Find plans and people around you, and meet for real. Free on Android and iPhone.', accent: '#b45cff', links: peekyLinks, images: [[peeky, 0, 0, 1.9]] },
   { name: 'Picchu', tag: 'Life around you', text: 'A social network where posts are pinned to a map. The idea that later became Peeky.', accent: '#1fd07a', play: { page: 'picchu', label: 'Swipe through the versions' }, links: [{ url: 'https://thomas-chmt.github.io/Picchu-Web/html/login.html', label: 'Open the web app' }, repo('Picchu-Web')], images: [[picchu, 0, 0, 1.8]] },

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
-import { BRIDGE, MEGA, pillars, TUNNEL } from './layout'
+import { BRIDGE, MEGA, pillars, TUNNEL, FRONTS } from './layout'
 import { seeded } from './math'
-import { BORE, RUN } from './landing'
+import { BORES, MEGA_BORE, RUN } from './landing'
 import { MAZE, outline } from './maze'
 import { glow, glowMat, NEON, tubes, type Line } from './neon'
 import { terrainHeight } from './terrain'
@@ -47,21 +47,39 @@ export function infra() {
   for (const [x, color, w] of [[RUN.x0 + 0.05, glow(NEON.pink, 2.2), 0.1], [-98, glow(NEON.violet, 1.2), 0.06], [RUN.x1 - 0.05, glow(NEON.cyan, 2), 0.1]] as [number, THREE.Color, number][]) {
     lines.push({ a: [x, RUN.low + 0.04, RUN.mid], b: [x, 0.09, RUN.z1], color, w }, { a: [x, 0.09, RUN.z1], b: [x, 0.09, RUN.end], color, w })
   }
-  // Le tunnel : une coque à pans coupés, et des arches qui passent du rose au bleu de la mer
-  {
-    const { x0, x1, z0, z1, top } = BORE, e = 0.04, arch: [number, number][] = [[x0 + e, 0], [x0 + e, 3.4], [x0 + 2, top - e], [x1 - 2, top - e], [x1 - e, 3.4], [x1 - e, 0]], pos: number[] = []
-    for (let i = 0; i < 5; i++) { const [ax, ay] = arch[i], [bx, by] = arch[i + 1]; pos.push(ax, ay, z0, bx, by, z0, bx, by, z1, ax, ay, z0, bx, by, z1, ax, ay, z1) }
-    pos.push(x0, 0.01, z0, x1, 0.01, z1, x1, 0.01, z0, x0, 0.01, z0, x0, 0.01, z1, x1, 0.01, z1)
+  // Les trois passages sous la montée du circuit : le ruban, une coque à pans coupés, et des arches qui passent du rose au bleu de la mer
+  const deck = std(0x1d2236, { roughness: 0.35, side: THREE.DoubleSide }), shell = new THREE.MeshStandardMaterial({ color: 0x232a55, roughness: 0.6, side: THREE.DoubleSide, flatShading: true })
+  const sheet = (pos: number[], m: THREE.Material) => {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals()
-    group.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x232a55, roughness: 0.6, side: THREE.DoubleSide, flatShading: true })))
-    const pink = glow(NEON.pink, 2.1), blue = glow(NEON.cyan, 2.1)
-    for (let z = z0 + 0.1; z <= z1; z += (z1 - z0 - 0.2) / 8) { const color = pink.clone().lerp(blue, (z - z0) / (z1 - z0)); for (let i = 0; i < 5; i++) lines.push({ a: [arch[i][0], arch[i][1], z], b: [arch[i + 1][0], arch[i + 1][1], z], color, w: 0.11 }) }
-    // Le contour des deux façades
-    for (const [z, color] of [[z0 - 0.03, pink], [z1 + 0.03, blue]] as [number, THREE.Color][]) {
-      const p: [number, number][] = [[x0 - 5, 0], [x0 - 5, 8.6], [x1 + 5, 8.6], [x1 + 5, 0]]
-      for (let i = 0; i < 3; i++) lines.push({ a: [p[i][0], p[i][1], z], b: [p[i + 1][0], p[i + 1][1], z], color, w: 0.09 })
-      for (let i = 0; i < 5; i++) lines.push({ a: [arch[i][0], arch[i][1], z], b: [arch[i + 1][0], arch[i + 1][1], z], color, w: 0.16 })
+    const o = new THREE.Mesh(g, m); o.receiveShadow = true; group.add(o)
+  }
+  for (const b of BORES) {
+    const { x0, x1, z0, z1, clear: top } = b, e = 0.04, wide = b === MEGA_BORE, arch: [number, number][] = [[x0 + e, 0], [x0 + e, top - 1.7], [x0 + 2, top - e], [x1 - 2, top - e], [x1 - e, top - 1.7], [x1 - e, 0]]
+    const floor: number[] = [], walls: number[] = [], pink = glow(NEON.pink, 2.1), blue = glow(NEON.cyan, 2.1), tone = (z: number) => pink.clone().lerp(blue, Math.min(1, Math.max(0, (z - z0) / (z1 - z0))))
+    const strip = (pos: number[], ax: number, ay: number, bx: number, by: number, za: number, zb: number) => {
+      const p = [[ax, ay + b.floor(za), za], [bx, by + b.floor(za), za], [bx, by + b.floor(zb), zb], [ax, ay + b.floor(zb), zb]]
+      for (const k of [0, 2, 1, 0, 3, 2]) pos.push(...p[k])
     }
+    for (let z = b.from; z < b.to; z++) {
+      const [ex0, ex1] = [x0, x1]
+      strip(floor, ex0, 0.005, ex1, 0.005, z, z + 1)
+      // Les bords du ruban, à ciel ouvert : une jupe ferme le vide au-dessus du talus
+      if (z < z0 || z >= z1) { strip(floor, ex0, -1, ex0, 0.005, z, z + 1); strip(floor, ex1, 0.005, ex1, -1, z, z + 1) }
+      else for (let i = 0; i < 5; i++) strip(walls, ...arch[i], ...arch[i + 1], z, z + 1)
+      for (const [x, w] of [[x0 + 0.3, 0.09], [x1 - 0.3, 0.09], ...(wide ? [[-98, 0.06]] : [])]) lines.push({ a: [x, b.floor(z) + 0.05, z], b: [x, b.floor(z + 1) + 0.05, z + 1], color: tone(z).multiplyScalar(z < z0 || z >= z1 ? 0.7 : 0.9), w })
+    }
+    sheet(floor, deck); sheet(walls, shell)
+    const n = Math.round((z1 - z0) / 4)
+    for (let k = 0; k <= n; k++) {
+      const z = z0 + 0.1 + ((z1 - z0 - 0.2) * k) / n, y = b.floor(z)
+      for (let i = 0; i < 5; i++) lines.push({ a: [arch[i][0], arch[i][1] + y, z], b: [arch[i + 1][0], arch[i + 1][1] + y, z], color: tone(z), w: k % n ? 0.11 : 0.18 })
+    }
+  }
+  // Le contour des façades (posées dans layout.ts), jusqu'au sol
+  for (const f of FRONTS) {
+    const z = f.z + (f.first ? -0.03 : 0.03), color = glow(f.first ? NEON.pink : NEON.cyan, 2.1), foot = (x: number) => Math.min(f.y, Math.max(f.y - 1.5, terrainHeight(x, z)))
+    const p: [number, number][] = [[f.x0, foot(f.x0)], [f.x0, f.top], [f.x1, f.top], [f.x1, foot(f.x1)]]
+    for (let i = 0; i < 3; i++) lines.push({ a: [p[i][0], p[i][1], z], b: [p[i + 1][0], p[i + 1][1], z], color, w: 0.09 })
   }
 
   // Matrix : une bouche rouge, une bouche bleue, il faut choisir

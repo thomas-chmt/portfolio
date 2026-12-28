@@ -13,7 +13,7 @@ import { groundHeight } from './world'
 
 /** Les œufs : [x, z, hauteur au-dessus du sol]. Un dans la tanière, un en plein saut, un au cratère, un près de la trappe, un sur la plage sud. */
 const EGGS: [number, number, number][] = [
-  [DEN.x - 7, DEN.z - 3, 0.5], [SLEEPER.x, SLEEPER.z2 + 4.5, 3.5], [PEAK.x, PEAK.z + PEAK.rim, 0.5], [HATCH.x - 4, HATCH.z + 4, 0.5], [16, 526, 0.5],
+  [DEN.x - 7, DEN.z - 3, 0.5], [SLEEPER.x, SLEEPER.z2 + 4.5, 3.5], [PEAK.x, PEAK.z + PEAK.rim, 0.5], [HATCH.x - 4, HATCH.z + 4, 0.5], [ISLAND.x + 16, ISLAND.z + 42, 0.5],
 ]
 type P3 = [number, number, number]
 

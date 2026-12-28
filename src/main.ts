@@ -16,24 +16,26 @@ import { Island } from './world/island'
 import { slalomPoints, Snow } from './world/snow'
 import { PacMaze } from './world/pacmaze'
 import { SubwayView } from './world/subway'
-import { inSubway } from './world/subway-ground'
+import { inArcade } from './world/games-ground'
 import { projectAt } from './world/projects'
 import { Discoveries, zones } from './world/zones'
-import { describe, setOnline, setRanking, setInvite, acceptInvite, onJoin, MONACO, setRace, setStatus, onTalkClick, openCard, showTalk, talkCount, popFinds, setFinds, showCard, showFinale, showNote, setScore, setSpeed, showPlace, showTrick, toggleHelp } from './hud'
+import { describe, setOffer, setOnline, setRanking, setInvite, acceptInvite, onJoin, MONACO, setRace, setStatus, onTalkClick, openCard, showTalk, talkCount, popFinds, setFinds, showCard, showFinale, showNote, setScore, setSpeed, showPlace, showTrick, toggleHelp } from './hud'
 import { arcade, inGame } from './arcade'
 import { Online } from './online'
 import { Riders } from './riders'
-import { Circuit, lapPoints, LAPS } from './world/circuit'
+import { AWAY, Circuit, lapPoints, LAPS } from './world/circuit'
 import { racePoints, Regatta } from './world/regatta'
 import { load, save } from './storage'
 import { input, listen } from './input'
 import { NeonRenderer } from './render'
 import { FAKE, spawns } from './world/layout'
-import { lerp } from './world/math'
+import { clamp, lerp } from './world/math'
 import { buildScene } from './world/scene'
 
 // Les graffs sont dessinés en canvas : la police doit être prête avant.
 await Promise.all([document.fonts.load('170px Bungee'), document.fonts.load('600 100px "Chakra Petch"'), document.fonts.load('700 100px "Chakra Petch"')]).catch(() => {})
+// « Hello world... » doit être à l'écran avant que la construction du monde occupe la page
+await new Promise<void>((ok) => { requestAnimationFrame(() => setTimeout(ok)); setTimeout(ok, 150) })
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })
 renderer.shadowMap.enabled = true
@@ -79,11 +81,11 @@ function welcome(dt: number) {
 }
 onTalkClick(() => say(line + 1))
 
-/** Le mot d'entrée de la salle d'arcade : à chaque arrivée, mais pas deux fois en une minute. */
+/** Le mot d'entrée du quartier arcade : à chaque arrivée, mais pas deux fois en une minute. */
 const NOTE = 9
 let inPark = false, noteLeft = 0, noteAgain = 0
 function parkNote(dt: number) {
-  const inside = pos.y < (inPark ? -6 : -12) && !inSubway(pos.x, pos.z)
+  const inside = inArcade(pos.x, pos.z, pos.y) && !circuit.inCar
   noteAgain -= dt
   if (inside && !inPark && noteAgain <= 0) { noteLeft = NOTE; noteAgain = 60; showNote(true) }
   if (noteLeft > 0 && ((noteLeft -= dt) <= 0 || !inside)) { noteLeft = 0; showNote(false) }
@@ -165,7 +167,7 @@ subway.trains.onEvent = (e, near) => {
   if (e === 'board') { showTrick('All aboard!'); showPlace('Jump to hop off'); finds.unlock(zones.find((z) => z.id === 'subway')!) }
   if (e === 'back') showTrick('Mind the train!')
   const t = subway.trains.train
-  if (e === 'doors' && t.open && near > 0.5) showPlace(`Next stop: ${['the ice lake', 'the plaza', 'the harbour'][t.stop + t.dir]}`)
+  if (e === 'doors' && t.open && near > 0.5) showPlace(`Next stop: ${['the ice lake', 'the plaza', 'the F1 start line', 'the data docks'][t.stop + t.dir]}`)
 }
 snow.run.onGate = (n, clean) => { if (clean) sound.trick(n); else { sound.block('bump'); showTrick('Missed! +2 s') } }
 snow.run.onFinish = (time, missed) => {
@@ -177,7 +179,7 @@ snow.run.onFinish = (time, missed) => {
   sound.boost()
   showPlace(`${record && best ? 'New best! ' : missed ? '' : 'Clean run! '}${time.toFixed(1)} s: +${points.toLocaleString('en-US')}`)
 }
-snow.lift.onEvent = (e) => sound.block(e === 'board' ? 'grow' : 'bump')
+snow.heli.onEvent = snow.lift.onEvent = (e) => sound.block(e === 'board' ? 'grow' : 'bump')
 snow.onEvent = (e) => {
   if (e === 'roar') { sound.roar('ape'); return }
   sound.land(1)
@@ -200,7 +202,7 @@ ghost.onPoints = (points, what) => {
 world.setBlast((x, z) => {
   const d = Math.hypot(bike.x - x, bike.z - z)
   if (d < 45) sound.blast(1 - d / 60)
-  if (d < 3.8 && !circuit.driving && bike.launch(12)) { score.add(300, 'blast'); sound.trick(score.combo); showTrick('Blasted!') }
+  if (d < 3.8 && !circuit.inCar && bike.launch(12)) { score.add(300, 'blast'); sound.trick(score.combo); showTrick('Blasted!') }
 })
 world.setGame((what) => {
   score.add(what === 'dunk' ? 500 : 300, what)
@@ -216,11 +218,16 @@ regatta.onFinish = (time) => {
   sound.boost()
   showPlace(`${record && best ? 'New best! ' : ''}${time.toFixed(1)} s: +${points.toLocaleString('en-US')}`)
 }
-circuit.best = load('monaco-lap', 0)
+circuit.best = load('monaco-lap-4', 0)
 let coached = false
 circuit.onEvent = (e) => {
-  if (e === 'enter') { score.reset(); sound.block('grow'); sync(); if (!coached) { coached = true; showPlace('R to leave the track') } }
-  if (e === 'leave') { sound.block('shrink'); sync() }
+  if (e === 'enter') { score.reset(); sound.block('grow'); sync(); if (!coached) { coached = true; showPlace(document.documentElement.classList.contains('touch') ? 'Brake before the corners! Brake + gas to drift' : 'Brake before the corners! Brake + accelerate to drift') } }
+  if (e === 'leave') sound.block('shrink')
+  // Sorti de la piste : on est à vélo, le temps de revenir
+  if (e === 'off') { sound.block('shrink'); showTrick('Off track!'); showPlace(`Ride back on the track: ${AWAY} seconds`) }
+  if (e === 'back') { sound.block('grow'); showTrick('Back in the race!') }
+  if (e === 'cut') { sound.block('bump'); showTrick('Shortcut!') }
+  if (e === 'lost') { sound.block('bump'); showPlace('Too late! Get a new F1 at the start line') }
   if (e === 'light') sound.light(false)
   if (e === 'go') { sound.light(true); showTrick('Go!') }
   if (e === 'boost') sound.boost()
@@ -231,7 +238,7 @@ circuit.onLap = (time) => {
   // Le plein de points pour un record, trois fois rien pour un tour de plus
   const points = record ? lapPoints(time) : 100
   score.award(points)
-  if (record) save('monaco-lap', Math.round(time * 100) / 100)
+  if (record) save('monaco-lap-4', Math.round(time * 100) / 100)
   sound.trick(record ? 6 : 2)
   if (circuit.phase !== 'race') showPlace(`${record && before ? 'New best! ' : ''}${time.toFixed(1)} s: +${points.toLocaleString('en-US')}`)
 }
@@ -242,7 +249,8 @@ circuit.onFinish = (place, total, time) => {
   showPlace(`${place === 1 ? 'You win!' : `P${place}/${total}`} ${LAPS} laps in ${time.toFixed(1)} s: +${points.toLocaleString('en-US')}`)
 }
 online.onRace = (ms, ids, me) => circuit.announce(ms, ids, me)
-onJoin(() => { bike.spawn(78, -61, 0); circuit.enter(bike); sync() })
+onJoin(() => { circuit.enter(bike); sync() })
+const drive = () => { if (circuit.toggle(bike)) sync() }
 score.onBank = (total, record) => { if (record) showPlace(`New record: ${total.toLocaleString('en-US')}`) }
 finds.onFind = () => {
   sound.found()
@@ -254,7 +262,8 @@ listen((code) => {
   const digit = /^(?:Digit|Numpad)(\d)$/.exec(code)
   if (digit) goTo((+digit[1] + 9) % 10) // la touche 0 est la dixième
   if (code === 'KeyG') goTo(spawns.findIndex((s) => s.name === 'The arcade'))
-  if (code === 'KeyR') { if (circuit.driving) circuit.leave(bike); else { bike.respawn(); sync() } }
+  if (code === 'KeyR') { if (circuit.driving) circuit.reset(bike); else bike.respawn(); sync() }
+  if (code === 'KeyF') drive()
   if (code === 'KeyM') showPlace(sound.toggle() ? 'Sound off' : 'Sound on')
   if (code === 'KeyE') openCard()
   if (code === 'KeyJ') acceptInvite()
@@ -266,6 +275,7 @@ chase.attach(renderer.domElement)
 for (const t of ['keydown', 'pointerup']) addEventListener(t, () => sound.start())
 let place = 0
 touchControls(() => goTo((place = (place + 1) % spawns.length)))
+for (const id of ['offer', 'unrace']) document.getElementById(id)!.addEventListener('click', drive)
 document.getElementById('hint')!.addEventListener('click', () => toggleHelp((helpOpen = true)))
 document.getElementById('close')!.addEventListener('click', () => toggleHelp((helpOpen = false)))
 
@@ -296,7 +306,8 @@ function advance(real: number) {
   subway.update(bike, dt)
   if (circuit.driving) circuit.rivals = online.drivers()
   circuit.update(bike, dt)
-  model.racing = chase.race = circuit.driving
+  model.racing = chase.race = circuit.inCar
+  setOffer(circuit.near, circuit.driving)
   snow.update(bike, dt, chase.camera.position)
   model.root.scale.setScalar(block.size)
   chase.size = block.size
@@ -304,6 +315,7 @@ function advance(real: number) {
   pos.set(lerp(prev.x, bike.x, a), lerp(prev.y, bike.y, a) + bike.stepOffset, lerp(prev.z, bike.z, a))
   model.update(bike, pos, input.forward, dt, chase.camera.position)
   if (model.falling) pos.copy(model.focus)
+  chase.aloft = snow.heli.riding
   chase.update(bike, pos, dt)
   if (model.dying >= 0) {
     setIris(1 - (model.dying - 1.95) / 0.36)
@@ -316,7 +328,7 @@ function advance(real: number) {
   if (circuit.driving) setStatus(circuit.status)
   if (snow.run.next >= 0) setRace(snow.run.time, snow.run.next, snow.run.total)
   const points = score.total(finds.count, zones.length)
-  online.send(bike, model.munching, input.forward, points, circuit.driving ? circuit.lap : -1)
+  online.send(bike, model.munching, input.forward, points, circuit.inCar ? circuit.lap : -1)
   if ((rankLeft -= dt) <= 0) { rankLeft = 0.5; setRanking(online.ranking(points)); setInvite(online.invite() ?? (!circuit.driving && online.drivers().length ? MONACO : null)) }
   riders.update(online.riders, pos, time, dt)
   welcome(dt)
@@ -328,12 +340,22 @@ function advance(real: number) {
   parkNote(dt)
   const s = facing?.screen, dir = bike.yaw
   chase.gaze = !!s && bike.grounded && bike.crashed <= 0 && Math.sin(dir) * Math.sin(s.ry) + Math.cos(dir) * Math.cos(s.ry) < -0.6
-  sound.update(bike, input.forward, dt, circuit.driving)
-  setSpeed(circuit.driving ? bike.speed * 2 : bike.grounded ? bike.speed : Math.hypot(bike.vx, bike.vz))
+  sound.update(bike, input.forward, dt, circuit.inCar)
+  sound.chopper(bike.y < -4 ? 0 : clamp(1 - snow.heli.at.distanceTo(bike) / 60, 0, 1), dt)
+  setSpeed(circuit.inCar ? bike.speed * 2 : bike.grounded ? bike.speed : Math.hypot(bike.vx, bike.vz))
 
   // L'aide se replie toute seule une fois qu'on roule.
   ridden += Math.abs(bike.speed) * dt
   if (helpOpen && ridden > 60) toggleHelp((helpOpen = false))
+}
+
+/** Le monde est dessiné : l'écran de chargement s'efface. */
+const boot = document.getElementById('boot')
+let drawn = 0
+function reveal() {
+  if (++drawn !== 3) return
+  boot?.classList.add('done')
+  setTimeout(() => boot?.remove(), 700)
 }
 
 let last = performance.now()
@@ -344,6 +366,7 @@ renderer.setAnimationLoop((now) => {
   advance(dt)
   portals.update(renderer, world.scene, pos, time, dt)
   view.render(dt)
+  reveal()
 })
 
 goTo(0)

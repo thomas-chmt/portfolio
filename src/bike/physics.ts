@@ -1,9 +1,11 @@
 import type { Input } from '../input'
 import { clamp, damp, wrapAngle } from '../world/math'
 import { boosts, KAIJU, LOOP, loopPoint, pads, PORTALS } from '../world/layout'
-import { glideAt } from '../world/snow-ground'
-import { inSea, QUAY, terrainHeight, WATER } from '../world/terrain'
-import { BOUNDS, ceilingHeight, groundHeight, HEAD, hitsPost } from '../world/world'
+import { deepSnow, glideAt, onPiste } from '../world/snow-ground'
+import { DOCKS, edgeDist, homeOf, inSea, WATER } from '../world/plan'
+import { terrainHeight } from '../world/terrain'
+import { inTown } from '../world/town'
+import { ceilingHeight, groundHeight, HEAD, hitsPost } from '../world/world'
 
 export const STEP = 1 / 120
 
@@ -35,6 +37,8 @@ export const TUNING = {
 }
 
 const WHEEL = 0.58
+/** Le monstre, à sa place dans la baie. */
+const BEAST = { x: KAIJU.x + DOCKS.x, z: KAIJU.z + DOCKS.z }
 export const CRASH_TIME = 3
 
 /** `flat` : simple saut sur place, sans tremplin ni dénivelé. */
@@ -75,6 +79,8 @@ export class BikePhysics {
 
   /** Sur la neige et la glace : écart entre le cap du vélo et sa trajectoire. Toujours 0 ailleurs. */
   slip = 0
+  /** Vrai dans la descente enneigée : on est à skis, seule la pente fait avancer. */
+  skis = false
 
   /** Angle dans le looping, ou -1 quand on n'y est pas. */
   loop = -1
@@ -109,6 +115,8 @@ export class BikePhysics {
     this.safeTimer = 0
   }
 
+  /** Où l'on revient après une chute. */
+  mark(x: number, y: number, z: number, yaw: number) { this.safe = { x, y, z, yaw }; this.safeTimer = 0 }
   respawn() { this.spawn(this.safe.x, this.safe.z, this.safe.yaw, this.safe.y) }
 
   /** Soufflé en l'air par une explosion : on garde son élan, à soi d'en faire une figure. */
@@ -158,7 +166,7 @@ export class BikePhysics {
   }
 
   private blocked(x: number, z: number, dx: number, dz: number): boolean {
-    if (Math.abs(x + dx) > BOUNDS.x || z + dz < BOUNDS.z0 || z + dz > BOUNDS.z1) return true
+    if (edgeDist(x + dx, z + dz) < 0) return true
     // Marge de hauteur : on est arrêté juste avant que le passage devienne trop bas.
     const h1 = groundHeight(x + dx, z + dz, this.y, HEAD + 0.15)
     const h0 = Math.max(groundHeight(x, z, this.y), this.y)
@@ -229,11 +237,13 @@ export class BikePhysics {
   private stepGround(dt: number, input: Input) {
     const T = TUNING
     const slope = this.slope()
-    const flying = input.forward && this.speed * 3.6 >= 88
+    this.skis = onPiste(this.x, this.y, this.z, this.skis)
+    const flying = input.forward && !this.skis && this.speed * 3.6 >= 88
     const max = flying ? T.timeSpeed : input.sprint ? T.sprintSpeed : T.maxSpeed
 
     let acc = -T.gravity * Math.sin(slope)
-    if (input.forward && this.speed < max) acc += T.pedal * (1 - 0.75 * Math.max(0, this.speed / max)) * (input.sprint ? 1.25 : 1)
+    if (this.skis) acc += this.push(input, slope)
+    else if (input.forward && this.speed < max) acc += T.pedal * (1 - 0.75 * Math.max(0, this.speed / max)) * (input.sprint ? 1.25 : 1)
     if (input.back) acc -= this.speed > 0.3 ? T.brake : this.speed > -2.5 ? 4 : 0
     if (!flying) acc -= T.drag * this.speed * Math.abs(this.speed)
     this.speed += acc * dt
@@ -243,8 +253,8 @@ export class BikePhysics {
     const snowy = this.glide(dt, input, this.turn(dt))
 
     // Près du bord du monde, le vélo tourne de lui-même vers le centre.
-    if (Math.abs(this.x) > BOUNDS.x - 7 || this.z < BOUNDS.z0 + 5 || this.z > BOUNDS.z1 - 7) {
-      const home = wrapAngle(Math.atan2(-this.x, -40 - this.z) - this.yaw)
+    if (edgeDist(this.x, this.z) < 6) {
+      const h = homeOf(this.x, this.z), home = wrapAngle(Math.atan2(h.x - this.x, h.z - this.z) - this.yaw)
       if (Math.abs(home) > 0.9) this.yaw += Math.sign(home) * Math.min(4.5, 1 + Math.abs(this.speed) * 0.35) * dt
     }
 
@@ -275,7 +285,7 @@ export class BikePhysics {
       }
     }
 
-    if (this.grounded && this.y < WATER - 0.3 && this.z > QUAY) return this.launchBoat()
+    if (this.grounded && this.y < WATER - 0.3 && this.y > -8 && inSea(this.x, this.z)) return this.launchBoat()
     this.clearance = this.y - ground
     this.pitch += wrapAngle(slope - this.pitch) * (1 - Math.exp(-20 * dt))
     if (this.grounded) this.specials(oldZ)
@@ -285,6 +295,18 @@ export class BikePhysics {
       this.safeTimer = 0
       this.safe = { x: this.x, y: this.y, z: this.z, yaw: this.yaw }
     }
+  }
+
+  /**
+   * À skis, ni pédales ni moteur : une petite poussée de bâtons pour repartir à plat, trop faible pour grimper.
+   * En descente, se mettre en boule fait gagner un peu ; en montée, l'élan s'épuise vite et on finit par reculer doucement.
+   */
+  private push(input: Input, slope: number) {
+    const v = this.speed, up = Math.sin(slope) * Math.sign(v)
+    let acc = up > 0 && v > 0 ? -TUNING.gravity * up * 0.8 : 0
+    if (input.forward) acc += v < 3.4 ? 2.3 * (1 - Math.max(0, v) / 3.4) : slope < -0.03 ? 0.6 : 0
+    if (v < -2.5) acc += (-2.5 - v) * 6
+    return acc
   }
 
   /** La neige : moins de frottement, moins de frein, et la trajectoire suit le guidon avec un temps de retard. */
@@ -312,12 +334,10 @@ export class BikePhysics {
 
   /** Vrai si la coque ne peut pas être là : quai, cargo, plateformes, monstre, tours du large. */
   private aground(x: number, z: number) {
-    if (!inSea(x, z) || (x - KAIJU.x) ** 2 + (z - KAIJU.z) ** 2 < 100) return true
+    if (!inSea(x, z) || (x - BEAST.x) ** 2 + (z - BEAST.z) ** 2 < 100 || inTown(x, WATER + 0.5, z, 0.3)) return true
     const land = terrainHeight(x, z)
-    // Une pente douce laisse passer (c'est la cale) ; le bord du quai, lui, est un mur.
-    if (z < 340 && land > WATER && terrainHeight(x, z - 1) - terrainHeight(x, z + 1) > 1.2) return true
-    // 8,6 m de tirant d'air : le mât ne passe pas sous les tremplins
-    return groundHeight(x, z, WATER, 8.6) > Math.max(land, WATER) + 0.05 || (z < QUAY + 1 && Math.abs(x) < 92)
+    // Une plage ou une cale laisse passer ; le bord d'un quai, lui, est un mur. 8,6 m de tirant d'air : le mât ne passe pas sous les tremplins
+    return groundHeight(x, z, WATER, 8.6) > Math.max(land, WATER) + 0.05
   }
 
   private stepBoat(dt: number, input: Input) {
@@ -410,16 +430,23 @@ export class BikePhysics {
       if (Math.abs(p.y - this.y) < 1.5 && (p.x - this.x) ** 2 + (p.z - this.z) ** 2 < p.r * p.r) {
         this.takeOff(p.power)
         this.y += 0.05
+        // À la chaîne : si on roule vers l'un de ses deux voisins, on retombe pile dessus
+        for (const [x, z] of p.ends ?? []) {
+          const dx = x - this.x, dz = z - this.z, off = wrapAngle(Math.atan2(dx, dz) - this.yaw), air = (2 * p.power) / TUNING.gravity
+          if (Math.abs(off) < 0.8) { this.yaw += off * 0.8; this.vx = dx / air; this.vz = dz / air }
+        }
         this.compress = 1
         this.onEvent('bounce')
         return
       }
     }
-    const b = boosts.find((b) => Math.abs(b.y - this.y) < 1.5 && this.x > b.x0 && this.x < b.x1 && this.z > b.z0 && this.z < b.z1)
+    // Une bande qui vise n'agit que dans son sens, une bande qui freine que si on la prend à contresens : elles peuvent se croiser
+    const toward = (d: string) => (d[0] === '-' ? -1 : 1) * (d.endsWith('x') ? Math.sin(this.yaw) : Math.cos(this.yaw))
+    const b = boosts.find((b) => Math.abs(b.y - this.y) < 1.5 && this.x > b.x0 && this.x < b.x1 && this.z > b.z0 && this.z < b.z1 && (b.brake ? toward(b.dir) < -0.6 : !b.aim || toward(b.dir) > 0.69))
     if (b?.brake) this.speed = Math.sign(this.speed) * Math.min(Math.abs(this.speed), Math.max(b.speed, Math.abs(this.speed) - 0.4))
     const off = b?.aim ? wrapAngle((b.dir.endsWith('x') ? Math.PI / 2 : 0) + (b.dir[0] === '-' ? Math.PI : 0) - this.yaw) : 0
     if (b && !b.brake && this.speed > 1 && Math.abs(off) < 0.8) {
-      this.yaw += off * 0.05
+      this.yaw += off * (b.aim ? 0.11 : 0)
       this.speed = Math.max(this.speed, Math.min(b.speed, this.speed + (b.aim ? 0.9 : 0.35)))
       if (!this.boosting) this.onEvent('boost')
     }
@@ -455,7 +482,8 @@ export class BikePhysics {
 
   private turn(dt: number) {
     const v = this.grounded ? this.speed : Math.hypot(this.vx, this.vz)
-    const rate = (TUNING.turn * clamp(v / 2.5, -1, 1)) / (1 + Math.abs(v) * 0.075)
+    // À skis, on pivote sur place
+    const rate = (TUNING.turn * (this.skis && this.grounded && Math.abs(v) < 1.2 ? 0.48 : clamp(v / 2.5, -1, 1))) / (1 + Math.abs(v) * 0.075)
     this.yaw += this.steer * rate * dt
     this.lean = damp(this.lean, clamp((this.steer * rate * v) / TUNING.gravity, -0.75, 0.75), 9, dt)
     return this.steer * rate * dt
@@ -512,7 +540,7 @@ export class BikePhysics {
       }
     }
 
-    if (this.y < WATER && this.z > QUAY - 2 && terrainHeight(this.x, this.z) < WATER) return this.launchBoat()
+    if (this.y < WATER && this.y > -8 && inSea(this.x, this.z) && terrainHeight(this.x, this.z) < WATER) return this.launchBoat()
     const vh = Math.hypot(this.vx, this.vz)
     const result = this.move(this.vx * dt, this.vz * dt)
     if (result !== 'free') {
@@ -544,7 +572,9 @@ export class BikePhysics {
     if (real) {
       const badPitch = Math.abs(wrapAngle(this.pitch - slope)) > 1.15
       const sideways = vh > 4 && Math.abs(dot) < 0.42
-      if (badPitch || sideways || impact > T.crashImpact) {
+      // La poudreuse du hors-piste avale les très grosses réceptions
+      const soft = this.skis && deepSnow(this.x, this.z, 32)
+      if ((badPitch && !soft) || sideways || impact > T.crashImpact * (soft ? 2.7 : 1)) {
         this.y = ground
         return this.crash()
       }

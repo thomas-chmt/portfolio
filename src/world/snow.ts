@@ -7,8 +7,10 @@ import { clamp, damp, lerp, seeded, smoothstep, wrapAngle } from './math'
 import { mergeStatic } from './merge'
 import { glow, glowMat, NEON, tubes, type Line, type P3 } from './neon'
 import { inSubwayPit } from './subway-ground'
-import { CABIN, glideAt, LAKE, LIFT, onLake, pines, SLALOM, slalomX, SNOW, snowGrid, SNOWMAN, YETI } from './snow-ground'
-import { terrainHeight } from './terrain'
+import { CABIN, glideAt, LAKE, LIFT, onLake, onPiste, pines, SLALOM, slalomX, SNOW, snowGrid, SNOWMAN, YETI } from './snow-ground'
+import { HELI, LEDGE } from './freeride'
+import { Heli } from './heli'
+import { TERRAIN, terrainHeight } from './terrain'
 
 /** Pente du sol en un point : de quoi poser quelque chose à plat dessus. */
 function normalAt(x: number, z: number, out = new THREE.Vector3()) {
@@ -17,7 +19,7 @@ function normalAt(x: number, z: number, out = new THREE.Vector3()) {
 /** Le terrain et la neige sont deux maillages : la même lumière de chaque côté de la couture. */
 export function stitchNormals(normals: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) {
   const n = new THREE.Vector3()
-  for (let i = 0; i < snowGrid.NX; i++) { normalAt(SNOW.x0 + i, SNOW.z1, n); normals.setXYZ(i, n.x, n.y, n.z) }
+  for (let i = 0; i < snowGrid.NX; i++) { normalAt(SNOW.x0 + i, SNOW.z1, n); normals.setXYZ(i + SNOW.x0 - TERRAIN.x0, n.x, n.y, n.z) }
 }
 
 /** La neige, peinte par la matière du sol au nord du sommet : bleue et douce, rose et cyan là où la ville s'y reflète, roche sur les à-pics, glace sur le lac. */
@@ -194,6 +196,7 @@ export class Snow {
   readonly group = new THREE.Group()
   readonly run = new Slalom()
   readonly lift = new Lift()
+  readonly heli = new Heli()
   onEvent: (e: 'roar' | 'acorn' | 'smash') => void = () => {}
   /** Une boule de neige éclate ici. */
   onBlast: (x: number, z: number) => void = () => {}
@@ -208,12 +211,13 @@ export class Snow {
     const fixed = new THREE.Group()
     this.relief(ground); this.powder(); this.forest(); this.course(); this.cable(fixed); this.cabin(fixed)
     this.near.add(mergeStatic(fixed))
+    this.near.add(this.heli.group)
     this.yeti(); this.snowman(); this.flakes(); this.tracks()
   }
 
   update(b: BikePhysics, dt: number, eye: THREE.Vector3) {
     this.time += dt
-    this.run.update(b, dt); this.lift.update(b, dt)
+    this.run.update(b, dt); this.lift.update(b, dt); this.heli.update(b, dt)
     // Depuis la ville, la crête cache toute la vallée ; il ne reste que les pics
     this.land.visible = b.z < 230
     this.near.visible = b.y > -8 && (b.z < -60 || (b.y > 44 && b.z < 120)) // rien de tout ça depuis le métro, dessous
@@ -415,6 +419,7 @@ export class Snow {
   private yeti() {
     const fur = this.std(0xc4d6ff, 0.32), pale = this.std(0x8fb0f0, 0.3), skin = this.std(0x3a6ab8, 0.4), black = this.std(0x0a0a18, 0), horn = this.std(0x6a5a80, 0.3), tooth = this.std(0xffffff, 0.8), eye = glowMat(NEON.acid, 2.6)
     const y = terrainHeight(YETI.x, YETI.z), root = new THREE.Group(); root.position.set(YETI.x, y, YETI.z); root.scale.setScalar(1.25); this.near.add(root)
+    this.lair()
     const still = new THREE.Group()
     for (const s of [-1, 1]) { this.blob([0.62, 1, 0.7], fur, [s * 0.7, 0.8, 0], still); this.blob([0.6, 0.28, 0.95], skin, [s * 0.75, 0.22, 0.35], still) }
     const body = new THREE.Group(); body.position.y = 1.4; root.add(body)
@@ -444,9 +449,10 @@ export class Snow {
       return { ball, mark, t: -1, from: new THREE.Vector3(), to: new THREE.Vector3() }
     })
     const FLIGHT = 1.5, last = new THREE.Vector3(), pace = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3()
-    let clock = 0, wind = 0, yaw = 1.2, awake = false
+    let clock = 0, wind = 0, yaw = LEDGE.yaw, awake = false
     this.ticks.push((t, dt, b) => {
-      const d = Math.hypot(b.x - YETI.x, b.z - YETI.z), seen = d < 78 && b.z < -262 && !b.rail && b.crashed <= 0 && b.y > 0 && this.run.next < 0
+      const d = Math.hypot(b.x - YETI.x, b.z - YETI.z), seen = d < 78 && b.z < -262 && Math.hypot(b.x - HELI.x, b.z - HELI.z) > 18 && // on attend l'hélicoptère tranquille
+         !b.rail && b.crashed <= 0 && b.y > 0 && this.run.next < 0
       if (dt > 0) { n.set(b.x, b.y, b.z).sub(last); if (n.length() < 3) pace.lerp(n.divideScalar(dt), 1 - Math.exp(-4 * dt)) }
       last.set(b.x, b.y, b.z)
       if (seen && !awake) { clock = Math.max(clock, 1.2); this.onEvent('roar') }
@@ -480,6 +486,28 @@ export class Snow {
       body.position.y = 1.4 + Math.sin(t * 1.6) * 0.05; body.rotation.x = wind * 0.18; head.rotation.set(Math.sin(t * 0.9) * 0.06, awake ? 0 : Math.sin(t * 0.5) * 0.5, 0)
       jaw.scale.y = 1 + (awake ? 0.9 + Math.sin(t * 7) * 0.4 : 0)
     })
+  }
+
+  /** Le replat du yéti : une barre de rochers qui le porte, une grotte de glace dans la pente, et les restes de skieurs moins rapides. */
+  private lair() {
+    const rock = this.std(0x2a2850, 0.35), snow = this.std(0xaec4ff, 0.42), ice = this.std(0x3fa8d8, 0.7), deep = this.std(0x04060f, 0), rnd = seeded(71), g = new THREE.Group(), { x, z, yaw, r } = LEDGE
+    // `a` : angle autour du replat, 0 vers le vide
+    const at = (a: number, d: number, up: number): P3 => { const px = x + Math.sin(yaw + a) * d, pz = z + Math.cos(yaw + a) * d; return [px, Math.min(LEDGE.y, terrainHeight(px, pz)) + up, pz] }
+    for (let i = 0; i < 13; i++) {
+      const a = lerp(-1.45, 1.45, i / 12) + (rnd() - 0.5) * 0.1, w = 1.5 + rnd() * 0.8
+      for (const [d, y, k] of [[r + 0.7, LEDGE.y - 1.5, 1], [r + 1.7, LEDGE.y - 4, 1.2], [r + 2.7, LEDGE.y - 6.8, 1.35]]) { const [px, , pz] = at(a, d, 0), m = this.add(new THREE.DodecahedronGeometry(1, 0).scale(w * k, 1.7 * k, w * k), rock, [px, y - rnd() * 0.5, pz], g); m.rotation.set(rnd() * 0.5, rnd() * 6, rnd() * 0.5) }
+      const [cx, , cz] = at(a, r + 0.3, 0); this.blob([w * 0.95, 0.42, w * 0.95], snow, [cx, LEDGE.y - 0.12, cz], g, 1)
+    }
+    // La grotte
+    const cave = new THREE.Group(), [cx, , cz] = at(Math.PI, r + 0.9, 0); cave.position.set(cx, LEDGE.y, cz); cave.rotation.y = yaw; cave.scale.setScalar(1.5); g.add(cave)
+    this.blob([2.5, 3.4, 1], deep, [0, 0.4, -0.5], cave)
+    this.blob([3.7, 4.7, 3.4], this.std(0x7f98ee, 0.34), [0, 0, -2.9], cave, 3) // la congère qui la relie à la pente
+    for (let i = 0; i <= 10; i++) { const a = (i / 10) * Math.PI, s = 0.75 + rnd() * 0.5, m = this.add(new THREE.DodecahedronGeometry(1, 0).scale(s, s * 1.15, 1.3), i % 3 ? rock : ice, [Math.cos(a) * 2.8, Math.sin(a) * 3.7, 0], cave); m.rotation.set(rnd(), rnd() * 6, rnd()) }
+    for (let i = -3; i <= 3; i++) this.blob([0.85, 0.42, 1.1], snow, [Math.sin(i * 0.3) * 3, Math.cos(i * 0.3) * 4.45, 0], cave, 1)
+    for (let i = 0; i < 7; i++) this.add(new THREE.ConeGeometry(0.15, 0.6 + rnd() * 0.9, 5).rotateX(Math.PI), ice, [-1.8 + i * 0.6, 3.05 - Math.abs(i - 3) * 0.26, 0.75], cave)
+    // Des skis plantés dans la neige
+    for (const [a, d, c] of [[1.9, 4.6, NEON.pink], [2.05, 4.9, NEON.pink], [-1.85, 4.7, NEON.cyan], [-2.1, 4.3, NEON.acid]]) { const m = this.add(new THREE.BoxGeometry(0.16, 2.3, 0.05), this.std(c, 1), at(a, d, 0.95), g); m.rotation.set((rnd() - 0.5) * 0.4, rnd() * 3, (rnd() - 0.5) * 0.4) }
+    this.near.add(mergeStatic(g))
   }
 
   /** Un bonhomme de neige seul sur le lac. Sous lui, un gland : on connaît la suite. */
@@ -553,20 +581,22 @@ export class Snow {
 
   /** La trace du vélo dans la neige, et la gerbe quand il glisse. */
   private tracks() {
-    const N = 700, W = 0.09, pos = new Float32Array(N * 12), g = new THREE.BufferGeometry(), attr = new THREE.BufferAttribute(pos, 3), idx: number[] = []
+    const N = 1200, W = 0.09, pos = new Float32Array(N * 12), g = new THREE.BufferGeometry(), attr = new THREE.BufferAttribute(pos, 3), idx: number[] = []
     attr.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', attr)
     for (let i = 0; i < N; i++) { const k = i * 4; idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3) }
     g.setIndex(idx)
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x0b1440, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.frustumCulled = false; this.near.add(m)
-    let at = 0, last: { x: number; z: number; l: P3; r: P3 } | null = null, spray = 0
+    let at = 0, last: { x: number; z: number; marks: [P3, P3][] } | null = null, spray = 0
     this.ticks.push((_t, dt, b) => {
       if (!b.grounded || b.rail || b.crashed > 0 || b.y < -4 || !glideAt(b.x, b.z)) { last = null; return }
       if ((spray -= dt) <= 0 && Math.abs(b.slip) > 0.16 && Math.abs(b.speed) > 7) { spray = 0.05; this.puff(b.x - Math.sin(b.yaw) * 0.6, b.y + 0.1, b.z - Math.cos(b.yaw) * 0.6, 2, 2.6) }
       const dx = last ? b.x - last.x : 0, dz = last ? b.z - last.z : 0, d = Math.hypot(dx, dz)
       if (last && d < 0.45) return
-      const nx = d ? (dz / d) * W : W, nz = d ? (-dx / d) * W : 0, edge = (s: number): P3 => [b.x + nx * s, terrainHeight(b.x + nx * s, b.z + nz * s) + 0.03, b.z + nz * s], l = edge(-1), r = edge(1)
-      if (last && d < 5) { pos.set([...last.l, ...last.r, ...l, ...r], at * 12); at = (at + 1) % N; attr.needsUpdate = true }
-      last = { x: b.x, z: b.z, l, r }
+      const nx = d ? (dz / d) * W : W, nz = d ? (-dx / d) * W : 0, edge = (s: number): P3 => [b.x + nx * s, terrainHeight(b.x + nx * s, b.z + nz * s) + 0.03, b.z + nz * s]
+      // Une roue, ou deux skis
+      const marks = (onPiste(b.x, b.y, b.z) ? [-1.6, 1.6] : [0]).map((o): [P3, P3] => [edge(o - (o ? 0.6 : 1)), edge(o + (o ? 0.6 : 1))])
+      if (last && d < 5 && last.marks.length === marks.length) { marks.forEach(([l, r], i) => { pos.set([...last!.marks[i][0], ...last!.marks[i][1], ...l, ...r], at * 12); at = (at + 1) % N }); attr.needsUpdate = true }
+      last = { x: b.x, z: b.z, marks }
     })
   }
 }

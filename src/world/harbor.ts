@@ -3,9 +3,10 @@ import { CRANES, crates, KAIJU, SHIP, WHEEL } from './layout'
 import { damp, seeded, wrapAngle } from './math'
 import { mergeStatic } from './merge'
 import { glow, glowMat, HAZE, NEON, tubes, type Line, type P3 } from './neon'
-import { QUAY, setback, SHORE, WATER } from './terrain'
+import { CORNER, roadPoint } from './circuit-ground'
+import { BAY, DOCKS, SHORE, SLIPS, WATER } from './plan'
 import { canvasTexture } from './texture'
-import { groundHeight } from './world'
+import { groundHeight as worldHeight } from './world'
 
 /** Des conteneurs... Docker. Juste la baleine, au milieu, en peinture mate et passée : aucune lumière propre. */
 function dockerPaint() {
@@ -55,8 +56,8 @@ const sparkPaint = () => toolPaint('spark', '#7a3a17', '#e0b08c', (c) => {
   c.closePath(); c.fill()
 })
 
-/** La mer : des reflets de néon étirés. L'écume éclaire le bord du quai, à `quay` en z. */
-export function seaMaterial(quay: number) {
+/** La mer : des reflets de néon étirés. L'écume éclaire le bord des quais. */
+export function seaMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: { t: { value: 0 }, haze: { value: new THREE.Color(HAZE) } },
     vertexShader: 'varying vec3 w; void main(){ w = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }',
@@ -69,7 +70,8 @@ export function seaMaterial(quay: number) {
         float hue = sin(p.x * .045 + sin(p.y * .02) * 2.) * .5 + .5;
         vec3 neon = mix(vec3(.06, .75, .95), vec3(.95, .12, .5), smoothstep(.35, .65, hue));
         vec3 c = vec3(.008, .016, .05) + neon * (crest * .6 * far + .05);
-        float shore = 1. - smoothstep(0., 1.4, p.y - ${quay.toFixed(1)} - .8 - sin(p.x * .5 + t) * .3);
+        float quay = p.x > ${SHORE.docks.x.toFixed(1)} ? ${SHORE.docks.z.toFixed(1)} : p.x > ${SHORE.gate.x.toFixed(1)} ? ${SHORE.gate.z.toFixed(1)} : ${SHORE.front.toFixed(1)};
+        float shore = 1. - smoothstep(0., 1.4, p.y - quay - 1.4 - sin(p.x * .5 + t) * .3);
         c += vec3(.1, .8, 1.) * shore * .5;
         gl_FragColor = vec4(mix(c, haze, smoothstep(120., 760., d)), 1.);
         #include <colorspace_fragment>
@@ -77,7 +79,10 @@ export function seaMaterial(quay: number) {
   })
 }
 
-/** Le port : la mer, les grues, la grande roue, l'habillage du cargo, et ce qui vit dans la baie. */
+/** L'altitude du sol, en coordonnées des docks. */
+const groundHeight = (x: number, z: number, y: number) => worldHeight(x + DOCKS.x, z + DOCKS.z, y)
+
+/** Les docks, dans leurs propres coordonnées (voir plan.ts) : la mer, les grues, la grande roue, l'habillage du cargo, et ce qui vit dans la baie. */
 export function harbor(onRoar: () => void, onBlast: (x: number, z: number) => void) {
   const group = new THREE.Group(), fixed = new THREE.Group(), lines: Line[] = []
   const ticks: ((t: number, dt: number, bike: THREE.Vector3) => void)[] = []
@@ -90,19 +95,25 @@ export function harbor(onRoar: () => void, onBlast: (x: number, z: number) => vo
   const steel = std(0x232846), dark = std(0x141830)
 
   // --- La mer : des reflets étirés, calculés au pixel
-  const sea = seaMaterial(QUAY)
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(1900, 1200).rotateX(-Math.PI / 2), sea)
-  water.position.set(0, WATER, QUAY + 0.6 + 600)
-  group.add(water)
+  const sea = seaMaterial(), bay = new THREE.Group(); bay.position.set(-DOCKS.x, 0, -DOCKS.z); group.add(bay)
+  {
+    // Son contour : les quais, le bord de la piste du Tabac à la Rascasse, et le pied des immeubles
+    const { front, gate, docks } = SHORE, edge: [number, number][] = [[docks.x - 0.5, docks.z + 0.6], [docks.x - 0.5, gate.z + 0.6], [gate.x - 0.6, gate.z + 0.6], [gate.x - 0.6, front + 0.6]]
+    for (let s = CORNER.tabac + 26; s < CORNER.rascasse - 6; s += 4) { const p = roadPoint(s); edge.push([p.x + Math.cos(p.yaw) * 11.6, p.z - Math.sin(p.yaw) * 11.6]) }
+    edge.push([BAY.west - 1, 440], [BAY.west - 1, BAY.south + 12], [BAY.bend + 3, BAY.south + 12], [BAY.bend + 3, BAY.docks + 12], [BAY.east + 8, BAY.docks + 12], [BAY.east + 8, docks.z + 0.6])
+    const g = new THREE.ShapeGeometry(new THREE.Shape(edge.map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-Math.PI / 2)
+    const water = new THREE.Mesh(g, sea); water.position.y = WATER; bay.add(water)
+  }
   ticks.push((t) => { sea.uniforms.t.value = t })
   // La limite de navigation : des bouées lumineuses au lieu d'un mur. Elles longent les immeubles du front de mer.
   {
-    const spots: [number, number][] = [], { lot, side, south } = SHORE
-    for (const s of [-1, 1]) for (let z = 416; z < south; z += lot) for (const k of [0, 13]) spots.push([s * (side - 3 + setback(s < 0 ? 0 : 1, Math.floor((z + k) / lot))), z + k])
-    for (let x = -104; x <= 104; x += 13) spots.push([x, south - 3 + setback(2, Math.floor((x + 520) / lot))])
+    const spots: [number, number][] = []
+    for (let x = BAY.west + 4; x < BAY.bend; x += 14) spots.push([x, BAY.south - 2])
+    for (let x = BAY.bend + 4; x < BAY.east; x += 14) spots.push([x, BAY.docks - 2])
+    for (let z = SHORE.docks.z + 6; z < BAY.docks - 4; z += 14) spots.push([BAY.east - 1.5, z])
     const N = spots.length, float = new THREE.InstancedMesh(new THREE.ConeGeometry(0.75, 2, 8).translate(0, 0.7, 0), std(0x9c2358), N), lamp = new THREE.InstancedMesh(new THREE.SphereGeometry(0.3, 10, 8).translate(0, 1.95, 0), glowMat(0xffb03a, 3), N), o = new THREE.Object3D()
     float.frustumCulled = lamp.frustumCulled = false
-    group.add(float, lamp)
+    bay.add(float, lamp)
     ticks.push((t) => {
       for (let i = 0; i < N; i++) {
         o.position.set(spots[i][0], WATER + Math.sin(t * 1.3 + i * 1.7) * 0.18, spots[i][1]); o.rotation.set(Math.sin(t + i) * 0.12, 0, Math.cos(t * 0.9 + i * 2) * 0.12)
@@ -155,8 +166,8 @@ export function harbor(onRoar: () => void, onBlast: (x: number, z: number) => vo
   // --- Portiques du boulevard : une vague de lumière court dans le sens de la marche
   {
     const parts: Line[] = [], xs: number[] = []
-    for (let x = -68; x <= 84; x += 8) if (Math.abs(x - 47.5) > 5) {
-      for (const [a, b] of [[[176, 0], [176, 5]], [[176, 5], [178, 6.6]], [[178, 6.6], [184, 6.6]], [[184, 6.6], [186, 5]], [[186, 5], [186, 0]]]) { parts.push({ a: [x, a[1], a[0]], b: [x, b[1], b[0]], color: glow(NEON.pink), w: 0.13 }); xs.push(x) }
+    for (let x = -84; x <= 84; x += 8) {
+      for (const [a, b] of [[[183, 0], [183, 5]], [[183, 5], [185, 6.6]], [[185, 6.6], [190.4, 6.6]], [[190.4, 6.6], [192.4, 5]], [[192.4, 5], [192.4, 0]]]) { parts.push({ a: [x, a[1], a[0]], b: [x, b[1], b[0]], color: glow(NEON.pink), w: 0.13 }); xs.push(x) }
     }
     const arches = tubes(parts), color = new THREE.Color(), from = new THREE.Color(NEON.violet), to = new THREE.Color(NEON.cyan)
     group.add(arches)
@@ -305,7 +316,7 @@ export function harbor(onRoar: () => void, onBlast: (x: number, z: number) => vo
         volley--; pause = 0.75
         // Il vise là où on va, avec un peu d'imprécision
         const x = bike.x + pace.x * FLIGHT * 0.9 + (Math.random() - 0.5) * 5, z = bike.z + pace.z * FLIGHT * 0.9 + (Math.random() - 0.5) * 5
-        free.to.set(x, Math.max(WATER, groundHeight(x, z, bike.y + 2)) + 0.08, z); head.localToWorld(free.from.set(0, 0.2, 5)); free.t = 0
+        free.to.set(x, Math.max(WATER, groundHeight(x, z, bike.y + 2)) + 0.08, z); group.worldToLocal(head.localToWorld(free.from.set(0, 0.2, 5))); free.t = 0
       }
       for (const s of shots) {
         if (s.t < 0) continue
@@ -315,7 +326,7 @@ export function harbor(onRoar: () => void, onBlast: (x: number, z: number) => vo
         s.ball.position.lerpVectors(s.from, s.to, k).setY(s.from.y + (s.to.y - s.from.y) * k + Math.sin(k * Math.PI) * 9)
         s.ball.scale.setScalar(1 + Math.sin(t * 40) * 0.12)
         s.mark.position.copy(s.to); s.mark.scale.setScalar(3.4 + (1 - k) * 4)
-        if (after >= 0 && after - dt < 0) onBlast(s.to.x, s.to.z)
+        if (after >= 0 && after - dt < 0) onBlast(s.to.x + DOCKS.x, s.to.z + DOCKS.z)
         s.boom.position.copy(s.to); s.boom.scale.setScalar(1 + after * 9); s.boom.material.opacity = Math.max(0, 1 - after * 1.8)
         if (after > 0.6) { s.t = -1; s.boom.visible = false }
       }
@@ -323,7 +334,7 @@ export function harbor(onRoar: () => void, onBlast: (x: number, z: number) => vo
     let clock = 0, awake = false, yaw = Math.PI
     const cold = new THREE.Color(0x1b3a58), hot = glow(NEON.cyan, 2.8)
     ticks.push((t, dt, bike) => {
-      const near = bike.z > 176 && bike.z < 415 && bike.y > -2
+      const near = bike.z > 182 && bike.z < 430 && Math.abs(bike.x) < 112 && bike.y > -2
       if (near && !awake) clock = 5
       if (!near) volley = 0
       awake = near
@@ -342,16 +353,21 @@ export function harbor(onRoar: () => void, onBlast: (x: number, z: number) => vo
     })
   }
 
-  // Les deux cales du catamaran : un portique dans l'eau et des chevrons qui montrent la pente
-  for (const [s, c] of [[-1, 276], [1, 311]]) {
-    for (const z of [c - 9, c + 9]) lines.push({ a: [s * 88, WATER - 0.5, z], b: [s * 88, 7, z], color: glow(NEON.acid, 2.2), w: 0.16 })
-    lines.push({ a: [s * 88, 7, c - 9], b: [s * 88, 7, c + 9], color: glow(NEON.acid, 2.2), w: 0.16 })
-    for (const x of [74, 79, 84]) for (const e of [-1, 1]) lines.push({ a: [s * x, WATER + 0.12, c + e * 3.4], b: [s * (x + 3), WATER + 0.12, c], color: glow(NEON.acid, 1.8), w: 0.16 })
+  // Les cales du catamaran : un portique dans l'eau et des chevrons qui montrent la pente
+  const marks: Line[] = [], acid = glow(NEON.acid, 2.2)
+  for (const { x0, x1, z0 } of SLIPS) {
+    const z = z0 + 13, mid = (x0 + x1) / 2
+    for (const x of [x0, x1]) marks.push({ a: [x, WATER - 1.5, z], b: [x, 9, z], color: acid, w: 0.16 })
+    marks.push({ a: [x0, 9, z], b: [x1, 9, z], color: acid, w: 0.16 })
+    for (const dz of [18, 24, 30]) for (const e of [-1, 1]) marks.push({ a: [mid + e * 3.4, WATER + 0.12, z0 + dz + 3], b: [mid, WATER + 0.12, z0 + dz], color: glow(NEON.acid, 1.8), w: 0.16 })
   }
+  bay.add(tubes(marks))
 
   // Bouées lumineuses dans la baie
   const rnd = seeded(91)
   for (let i = 0; i < 14; i++) add(new THREE.SphereGeometry(0.5, 10, 8), glowMat([NEON.acid, NEON.pink][i % 2], 2), -88 + rnd() * 176, WATER + 0.2, 340 + rnd() * 50)
   group.add(mergeStatic(fixed), tubes(lines))
-  return { group, tick(t: number, dt: number, bike: THREE.Vector3) { for (const f of ticks) f(t, dt, bike) } }
+  group.position.set(DOCKS.x, 0, DOCKS.z)
+  const here = new THREE.Vector3()
+  return { group, tick(t: number, dt: number, bike: THREE.Vector3) { here.set(bike.x - DOCKS.x, bike.y, bike.z - DOCKS.z); for (const f of ticks) f(t, dt, here) } }
 }
