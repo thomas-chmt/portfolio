@@ -88,6 +88,10 @@ export class BikePhysics {
   drifting = false
   /** Vrai dans la descente enneigée : on est à skis, seule la pente fait avancer. */
   skis = false
+  /** À skis, depuis combien de temps on pousse sans avancer. */
+  private stall = 0
+  /** L'altitude où on s'est arrêté : on n'en remonte que de trois mètres. */
+  private stallY = 0
 
   /** Angle dans le looping, ou -1 quand on n'y est pas. */
   loop = -1
@@ -263,7 +267,7 @@ export class BikePhysics {
     this.drifting = T.drift > 0 && !this.skis && input.back && input.forward && this.speed > 6 && (Math.abs(this.steer) > 0.25 || Math.abs(this.slip) > 0.15)
 
     let acc = -T.gravity * Math.sin(slope)
-    if (this.skis) acc += this.push(input, slope)
+    if (this.skis) acc += this.push(input, slope, dt)
     else if (input.forward && this.speed < max) acc += T.pedal * (1 - 0.75 * Math.max(0, this.speed / max)) * (input.sprint ? 1.25 : 1)
     if (this.drifting) acc -= T.pedal * 0.4 + this.speed * 0.12 + Math.abs(this.slip) * 5
     else if (input.back) acc -= this.speed > 0.3 ? T.brake : this.speed > -2.5 ? 4 : 0
@@ -322,9 +326,14 @@ export class BikePhysics {
   /**
    * À skis, ni pédales ni moteur : une petite poussée de bâtons pour repartir à plat, trop faible pour grimper.
    * En descente, se mettre en boule fait gagner un peu ; en montée, l'élan s'épuise vite et on finit par reculer doucement.
+   * Arrêté dans un creux, on remonte en canard, au pas : lent, et trois mètres au plus : assez pour en sortir, pas pour gravir la montagne.
    */
-  private push(input: Input, slope: number) {
-    const v = this.speed, up = Math.sin(slope) * Math.sign(v)
+  private push(input: Input, slope: number, dt: number) {
+    const v = this.speed
+    this.stall = !input.forward || slope < -0.03 || v > 3 || (this.stall > 0 && this.y > this.stallY + 3) ? 0 : Math.abs(v) < 1 || this.stall > 1 ? this.stall + dt : 0
+    if (this.stall <= 1) this.stallY = this.y
+    if (this.stall > 1 && slope > -0.03) return TUNING.gravity * Math.sin(slope) + (2.4 - v) * 5
+    const up = Math.sin(slope) * Math.sign(v)
     let acc = up > 0 && v > 0 ? -TUNING.gravity * up * 0.8 : 0
     if (input.forward) acc += v < 3.4 ? 2.3 * (1 - Math.max(0, v) / 3.4) : slope < -0.03 ? 0.6 : 0
     if (v < -2.5) acc += (-2.5 - v) * 6

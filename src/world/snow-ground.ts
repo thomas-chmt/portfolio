@@ -60,7 +60,15 @@ function jumps(x: number, z: number) {
   return y
 }
 
-const shape = (x: number, z: number, base: number) => carveFreeride(x, z, slopes(x, z, base))
+const carved = (x: number, z: number, base: number) => carveFreeride(x, z, slopes(x, z, base))
+/** Au bord ouest du hors-piste, la neige se relève : sinon la pente plaque les skieurs contre la limite de la map, et ils n'en repartent pas. */
+const RIM = { x: -104, rise: 0.034 }
+function shape(x: number, z: number, base: number) {
+  const y = carved(x, z, base), k = x < RIM.x ? smoothstep(-194, -206, z) * (1 - smoothstep(-352, -376, z)) : 0
+  if (!k) return y
+  const lip = carved(RIM.x, z, base) + RIM.rise * (RIM.x - x) ** 2
+  return y > lip ? y : lerp(y, lip, k)
+}
 function slopes(x: number, z: number, base: number) {
   const v = SNOW.line - z, d = wallDist(x, z)
   let y = TOP - (TOP - FOOT) * drop((v - FROM) / RUN)
