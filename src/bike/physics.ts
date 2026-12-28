@@ -27,6 +27,11 @@ export const TUNING = {
   flipRate: 6.4,
   crashWall: 10,
   crashImpact: 17,
+  /** À la réception : écart d'inclinaison au plus (radians), et part de la vitesse qui doit être dans l'axe. */
+  crashTilt: 1.15,
+  crashSkew: 0.42,
+  /** Dérapage, frein et accélérateur ensemble : angle au plus (radians), 0 pour un vélo. */
+  drift: 0,
   /** Marche maximale (m) que la roue avale sans être bloquée. */
   maxStep: 0.32,
   /** Catamaran : vitesses, poussée, et tenue de cap (plus c'est bas, plus il dérape). */
@@ -79,6 +84,8 @@ export class BikePhysics {
 
   /** Sur la neige et la glace : écart entre le cap du vélo et sa trajectoire. Toujours 0 ailleurs. */
   slip = 0
+  /** En travers sur le bitume : frein et accélérateur ensemble, volant tourné. */
+  drifting = false
   /** Vrai dans la descente enneigée : on est à skis, seule la pente fait avancer. */
   skis = false
 
@@ -110,6 +117,7 @@ export class BikePhysics {
     this.boosting = this.boat = false
     this.sliding = 0
     this.slip = 0
+    this.drifting = false
     this.grounded = true
     this.safe = { x, y: this.y, z, yaw }
     this.safeTimer = 0
@@ -124,8 +132,19 @@ export class BikePhysics {
     if (this.crashed > 0 || this.loop >= 0 || !this.grounded) return false
     this.vx = Math.sin(this.yaw) * this.speed; this.vz = Math.cos(this.yaw) * this.speed; this.vy = power
     this.y += 0.05; this.grounded = false; this.airTime = 0
-    this.spin = this.flip = 0
+    this.spin = this.flip = this.spinVel = this.flipVel = 0
+    this.flipArmed = { forward: false, back: false }
     return true
+  }
+
+  /** Déplacé par un autre rider, sans passer à travers les murs. */
+  nudge(dx: number, dz: number) {
+    if (this.crashed > 0 || this.loop >= 0 || this.rail) return
+    if (this.boat) { if (!this.aground(this.x + dx, this.z + dz)) { this.x += dx; this.z += dz } return }
+    this.move(dx, dz)
+    if (!this.grounded) return
+    const g = groundHeight(this.x, this.z, this.y)
+    if (Math.abs(g - this.y) < 0.35) this.y = g // plus bas que ça, le prochain pas le fera tomber
   }
 
   /** Renversé par plus gros que soi. Faux si on n'était pas en état de l'être. */
@@ -241,10 +260,13 @@ export class BikePhysics {
     const flying = input.forward && !this.skis && this.speed * 3.6 >= 88
     const max = flying ? T.timeSpeed : input.sprint ? T.sprintSpeed : T.maxSpeed
 
+    this.drifting = T.drift > 0 && !this.skis && input.back && input.forward && this.speed > 6 && (Math.abs(this.steer) > 0.25 || Math.abs(this.slip) > 0.15)
+
     let acc = -T.gravity * Math.sin(slope)
     if (this.skis) acc += this.push(input, slope)
     else if (input.forward && this.speed < max) acc += T.pedal * (1 - 0.75 * Math.max(0, this.speed / max)) * (input.sprint ? 1.25 : 1)
-    if (input.back) acc -= this.speed > 0.3 ? T.brake : this.speed > -2.5 ? 4 : 0
+    if (this.drifting) acc -= T.pedal * 0.4 + this.speed * 0.12 + Math.abs(this.slip) * 5
+    else if (input.back) acc -= this.speed > 0.3 ? T.brake : this.speed > -2.5 ? 4 : 0
     if (!flying) acc -= T.drag * this.speed * Math.abs(this.speed)
     this.speed += acc * dt
     const roll = (T.rolling + (!input.forward && !input.back && Math.abs(this.speed) < 0.6 ? 6 : 0)) * dt
@@ -312,7 +334,14 @@ export class BikePhysics {
   /** La neige : moins de frottement, moins de frein, et la trajectoire suit le guidon avec un temps de retard. */
   private glide(dt: number, input: Input, turned: number) {
     const g = this.y > -4 ? glideAt(this.x, this.z) : null // pas de neige dans le métro, dessous
-    if (!g) { this.slip = 0; return false }
+    if (!g) {
+      if (!TUNING.drift) { this.slip = 0; return false }
+      // L'arrière part : le nez rentre dans le virage, la trajectoire suit plus lentement. Relâché, l'adhérence ramène la trajectoire vers le nez
+      const was = this.slip
+      if (this.drifting) { this.slip = damp(was, this.steer * TUNING.drift, 5, dt); this.yaw += this.slip - was + turned * 0.35 }
+      else this.slip = Math.abs(was) < 0.01 ? 0 : damp(was, 0, 3.4, dt)
+      return false
+    }
     const v = this.speed, way = Math.sign(v)
     if (Math.abs(v) > 0.6) this.speed += way * (g.drag * v * v + g.roll + (input.back && v > 0.3 ? g.brake : 0)) * dt
     this.slip = clamp((this.slip + turned) * Math.exp(-g.hold * dt), -1, 1)
@@ -490,6 +519,7 @@ export class BikePhysics {
   }
 
   private hitWall(result: 'slideX' | 'slideZ' | 'stopped', dt: number) {
+    this.slip *= Math.exp(-12 * dt)
     const sx = Math.sin(this.yaw), sz = Math.cos(this.yaw)
     const along = result === 'slideX' ? Math.abs(sx) : result === 'slideZ' ? Math.abs(sz) : 0
     if (along > 0.72) {
@@ -570,8 +600,8 @@ export class BikePhysics {
     const slope = this.slope()
     const impact = vh * dot * Math.sin(slope) - this.vy * Math.cos(slope)
     if (real) {
-      const badPitch = Math.abs(wrapAngle(this.pitch - slope)) > 1.15
-      const sideways = vh > 4 && Math.abs(dot) < 0.42
+      const badPitch = Math.abs(wrapAngle(this.pitch - slope)) > T.crashTilt
+      const sideways = vh > 4 && Math.abs(dot) < T.crashSkew
       // La poudreuse du hors-piste avale les très grosses réceptions
       const soft = this.skis && deepSnow(this.x, this.z, 32)
       if ((badPitch && !soft) || sideways || impact > T.crashImpact * (soft ? 2.7 : 1)) {
@@ -579,6 +609,10 @@ export class BikePhysics {
         return this.crash()
       }
     }
+
+    // Une voiture qui retombe un peu de travers repart en glissade, au lieu de perdre son élan
+    const askew = TUNING.drift && vh > 6 ? wrapAngle(this.yaw - Math.atan2(this.vx, this.vz)) : 0
+    if (askew && Math.abs(askew) < 0.9) { this.slip = askew; dot = 1 }
 
     this.speed = vh * dot * Math.cos(slope) + this.vy * Math.sin(slope)
     if (dot > 0) this.speed = Math.max(-2, this.speed)

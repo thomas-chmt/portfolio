@@ -14,6 +14,17 @@ export function setSpeed(ms: number) {
   if (k !== shown) speedEl.textContent = String((shown = k))
 }
 
+const turboEl = $('turbo')
+let gauge = -1
+/** La jauge du turbo, sous le compteur : de 0 à 1, ou null pour la cacher. */
+export function setTurbo(k: number | null) {
+  const w = k === null ? -1 : Math.round(k * 100)
+  if (w === gauge) return
+  gauge = w
+  turboEl.hidden = w < 0
+  turboEl.style.setProperty('--left', `${w}%`)
+}
+
 export function describe({ air, flip, spin }: Landing): string | null {
   const parts: string[] = []
   const flips = Math.round(Math.abs(flip) / (Math.PI * 2))

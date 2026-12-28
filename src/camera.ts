@@ -126,7 +126,7 @@ export class ChaseCamera {
     const view = VIEWS[this.view]
     const v = p.grounded ? Math.abs(p.speed) : Math.hypot(p.vx, p.vz)
     // En l'air on suit la trajectoire, pas la rotation du vélo.
-    const heading = !p.grounded && p.airTime > 0.2 && v > 1 ? Math.atan2(p.vx, p.vz) : p.yaw
+    const heading = !p.grounded && p.airTime > 0.2 && v > 1 ? Math.atan2(p.vx, p.vz) : p.yaw - (p.skis ? 0 : p.slip * 0.75)
     this.yaw += wrapAngle(heading - this.yaw) * (1 - Math.exp(-3.6 * dt))
 
     // Souris relâchée : la vue revient derrière le vélo dès qu'on roule, et reste libre à l'arrêt.
@@ -142,7 +142,7 @@ export class ChaseCamera {
 
     this.gazed = damp(this.gazed, this.gaze ? 1 : 0, 2.6, dt)
     this.lofted = damp(this.lofted, this.aloft ? 1 : 0, 2, dt)
-    const baseD = this.lofted * 6.5 + lerp(view.dist + v * 0.16, 11 * clamp(1.05 / this.camera.aspect, 1, 1.9), this.gazed), baseH = lerp(lerp(view.height + v * 0.05, 3.2, this.gazed), 4.6, this.lofted)
+    const baseD = this.lofted * 6.5 + lerp(view.dist + Math.min(v, 34) * 0.16, 11 * clamp(1.05 / this.camera.aspect, 1, 1.9), this.gazed), baseH = lerp(lerp(view.height + Math.min(v, 34) * 0.05, 3.2, this.gazed), 4.6, this.lofted)
     this.zoomed = damp(this.zoomed, this.drama, dt >= 1 ? 99 : 5, dt)
     this.sized = damp(this.sized, 1 + (this.size - 1) * 0.6, 3, dt)
     const radius = Math.hypot(baseD, baseH) * this.sized * lerp(this.orbit.zoom, 0.52, this.zoomed)
@@ -182,7 +182,7 @@ export class ChaseCamera {
     this.camera.lookAt(this.look)
     // Devant un écran, si un mur empêche de reculer (téléphone en portrait), on élargit le champ
     const blocked = clamp(2 * (1 - (this.dist * this.pull) / wantD), 0, 1)
-    this.camera.fov = damp(this.camera.fov, 55 + clamp(v - 6, 0, 12) * 1.1 + 23 * this.gazed * blocked, 4, dt)
+    this.camera.fov = damp(this.camera.fov, 55 + clamp(v - 6, 0, 12) * 1.1 + clamp(v - 34, 0, 38) * 0.55 + 23 * this.gazed * blocked, 4, dt)
     this.camera.updateProjectionMatrix()
   }
 }

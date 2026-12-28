@@ -1,7 +1,6 @@
 import * as THREE from 'three'
-import { TUNING } from './physics'
 import type { BikeModel } from './model'
-import { inGame } from '../arcade'
+import { secretWord, tune } from './secret'
 import { showTrick } from '../hud'
 import { glow, glowMat, NEON } from '../world/neon'
 
@@ -10,7 +9,6 @@ import { glow, glowMat, NEON } from '../world/neon'
  * Une moto de lumière : deux grandes roues sans moyeu, le pilote couché, et un mur de lumière derrière elle.
  * Les autres riders la voient aussi, dans leur couleur (src/riders.ts).
  */
-const WORD = 'thomas', PAUSE = 2000
 // Elle tourne large : on se penche et on prend la courbe, sans pivoter sur place
 const FAST = { maxSpeed: 17, sprintSpeed: 27.85, timeSpeed: 27.85, pedal: 15, turn: 1.9 }
 const R = 0.46, REAR = -0.86, FRONT = 0.92, ARCH = R + 0.035, SEAT = -0.42
@@ -231,10 +229,10 @@ export function lightCycle(rider: BikeModel) {
   }
 }
 
-interface Game { bike: any; model: BikeModel; sound: any; world: { scene: THREE.Scene } }
+interface Game { bike: any; model: BikeModel; sound: any; world: { scene: THREE.Scene }; /** Quitte l'autre véhicule secret. */ alone: () => void }
 /** Le mot secret, le moteur et la conduite. Rend la moto, pour dire aux autres riders quand on roule avec. */
-export function secretMoto({ bike, model, sound, world }: Game) {
-  const moto = lightCycle(model), engine = new Engine(), slow = { ...TUNING }, hear = sound.update.bind(sound)
+export function secretMoto({ bike, model, sound, world, alone }: Game) {
+  const moto = lightCycle(model), engine = new Engine(), hear = sound.update.bind(sound)
   world.scene.add(moto.wall)
   sound.update = (p: any, gas: boolean, dt: number, driving = false) => {
     hear(p, gas || (moto.on && !driving), dt, driving) // pas de cliquetis de roue libre
@@ -242,27 +240,12 @@ export function secretMoto({ bike, model, sound, world }: Game) {
     engine.update(sound, riding, p.grounded ? Math.abs(p.speed) : Math.hypot(p.vx, p.vz), gas, dt)
   }
 
-  function toggle() {
+  secretWord('thomas', () => {
     const on = !moto.on
-    for (const k of Object.keys(FAST) as (keyof typeof FAST)[]) TUNING[k] = on ? FAST[k] : slow[k]
-    moto.set(on)
+    alone(); moto.set(on); tune(on ? FAST : {})
     if (!model.falling) (model as any).puff(V(bike.x, bike.y + 0.4, bike.z), 9)
     sound.boost()
     showTrick(on ? 'Light cycle!' : 'Back to the bike')
-  }
-
-  // Le mot est lu avant les raccourcis du jeu : sinon H ouvre l'aide et M coupe le son
-  let n = 0, at = 0
-  addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || inGame() || e.key.length !== 1) return
-    const key = e.key.toLowerCase(), now = performance.now()
-    if (e.repeat) { if (n > 1 && key === WORD[n - 1] && now - at < PAUSE) e.stopImmediatePropagation(); return }
-    if (now - at > PAUSE) n = 0
-    if (key !== WORD[n]) n = 0
-    if (key !== WORD[n]) return
-    n++; at = now
-    if (n > 1) e.stopImmediatePropagation()
-    if (n === WORD.length) { n = 0; toggle() }
-  }, true)
+  })
   return moto
 }

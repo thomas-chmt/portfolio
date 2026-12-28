@@ -6,6 +6,7 @@ import './style.css'
 import * as THREE from 'three'
 import { BikeModel } from './bike/model'
 import { secretMoto } from './bike/moto'
+import { secretDeuche } from './bike/deuche'
 import { BikePhysics, CRASH_TIME, STEP } from './bike/physics'
 import { ChaseCamera } from './camera'
 import { sound } from './audio'
@@ -21,10 +22,11 @@ import { SubwayView } from './world/subway'
 import { inArcade } from './world/games-ground'
 import { projectAt } from './world/projects'
 import { Discoveries, zones } from './world/zones'
-import { describe, setOffer, setOnline, setRanking, setInvite, acceptInvite, onJoin, MONACO, setRace, setStatus, onTalkClick, openCard, showTalk, talkCount, popFinds, setFinds, showCard, showFinale, showNote, setScore, setSpeed, showPlace, showTrick, toggleHelp } from './hud'
+import { describe, setOffer, setOnline, setRanking, setInvite, acceptInvite, onJoin, MONACO, setRace, setStatus, onTalkClick, openCard, showTalk, talkCount, popFinds, setFinds, showCard, showFinale, showNote, setScore, setSpeed, setTurbo, showPlace, showTrick, toggleHelp } from './hud'
 import { arcade, inGame } from './arcade'
-import { Online } from './online'
+import { DEUCHE, MOTO, Online } from './online'
 import { Riders } from './riders'
+import { Bumps } from './world/bumps'
 import { AWAY, Circuit, lapPoints, LAPS } from './world/circuit'
 import { racePoints, Regatta } from './world/regatta'
 import { load, save } from './storage'
@@ -58,8 +60,13 @@ world.scene.add(circuit.group)
 world.scene.add(ghost.group, block.group, portals.group, riders.group, regatta.group, island.group)
 const subway = new SubwayView(bike)
 world.scene.add(subway.group)
-const moto = secretMoto({ bike, model, sound, world })
+const moto = secretMoto({ bike, model, sound, world, alone: () => deuche.set(false) }), deuche = secretDeuche({ world, bike, model, sound, other: moto })
+const secret = () => (moto.on ? MOTO : deuche.on ? DEUCHE : 0)
 world.scene.add(lostSign())
+const bumps = new Bumps()
+world.scene.add(bumps.sparks.mesh)
+riders.mixed = bumps.mixed
+bumps.onHit = (force) => { sound.clash(force); if (force > 9) showTrick('Crash!') }
 const snow = new Snow(world.ground)
 world.scene.add(snow.group)
 online.onCount = setOnline
@@ -311,6 +318,8 @@ function advance(real: number) {
   subway.update(bike, dt)
   if (circuit.driving) { circuit.rivals = online.drivers(); circuit.cars = [...riders.cars.list.values()] }
   circuit.update(bike, dt)
+  deuche.skid(dt)
+  bumps.update(bike, riders.others.list.values(), !circuit.driving && !bike.rail && bike.loop < 0 && bike.crashed <= 0, secret(), dt)
   model.racing = chase.race = circuit.inCar
   setOffer(circuit.near, circuit.driving)
   snow.update(bike, dt, chase.camera.position)
@@ -333,7 +342,7 @@ function advance(real: number) {
   if (circuit.driving) setStatus(circuit.status)
   if (snow.run.next >= 0) setRace(snow.run.time, snow.run.next, snow.run.total)
   const points = score.total(finds.count, zones.length)
-  online.send(bike, model.munching, input.forward, points, circuit.inCar ? circuit.lap : -1, moto.on)
+  online.send(bike, model.munching, input.forward, points, circuit.inCar ? circuit.lap : -1, secret())
   if ((rankLeft -= dt) <= 0) { rankLeft = 0.5; setRanking(online.ranking(points)); setInvite(online.invite() ?? (!circuit.driving && online.drivers().length ? MONACO : null)) }
   riders.update(online.riders, pos, time, dt)
   welcome(dt)
@@ -347,7 +356,8 @@ function advance(real: number) {
   chase.gaze = !!s && bike.grounded && bike.crashed <= 0 && Math.sin(dir) * Math.sin(s.ry) + Math.cos(dir) * Math.cos(s.ry) < -0.6
   sound.update(bike, input.forward, dt, circuit.inCar)
   sound.chopper(bike.y < -4 ? 0 : clamp(1 - snow.heli.at.distanceTo(bike) / 60, 0, 1), dt)
-  setSpeed(circuit.inCar ? bike.speed * 2 : bike.grounded ? bike.speed : Math.hypot(bike.vx, bike.vz))
+  setSpeed(circuit.inCar ? bike.speed * 2 : deuche.shown(bike.grounded ? bike.speed : Math.hypot(bike.vx, bike.vz)))
+  setTurbo(circuit.inCar ? null : deuche.left())
 
   // L'aide se replie toute seule une fois qu'on roule.
   ridden += Math.abs(bike.speed) * dt
@@ -378,7 +388,7 @@ goTo(0)
 
 // Accès de debug, absent du build de production.
 if (import.meta.env.DEV) {
-  const game = { snow, subway, circuit, online, riders, regatta, island, ghost, block, score, finds, sound, bike, model, chase, input, goTo, advance, renderer, world, render: () => view.render() }
+  const game = { bumps, snow, subway, circuit, online, riders, regatta, island, ghost, block, score, finds, sound, bike, model, chase, input, goTo, advance, renderer, world, render: () => view.render() }
   Object.assign(window, { game })
   // Essais gardés sur cette machine
   for (const load of Object.values(import.meta.glob<(g: typeof game) => void>('./local/*.ts', { import: 'default' }))) void load().then((run) => run(game))

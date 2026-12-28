@@ -36,7 +36,8 @@ npm run build
 - `src/world/maze.ts`, `src/world/pacmaze.ts` et `src/bike/muncher.ts` : le labyrinthe sous la place, son plan, ses quatre fantômes et la conduite sur rails.
 - `src/bike/car.ts` : la voiture au-delà de 88 km/h.
 - `src/bike/moto.ts` et `src/world/sign.ts` : la moto de lumière secrète, que les autres riders voient aussi, et la pancarte perdue qui dit comment l'avoir.
-- `src/world/circuit-room.ts` : la place autour de la piste, où la monoplace peut déborder avant d'être sortie. `contact.ts` : les chocs entre voitures ; on prédit où est l'autre malgré le retard du réseau, et chaque joueur ne déplace que la sienne. `sparks.ts` : les étincelles.
+- `src/bike/deuche.ts` : l'autre véhicule secret, une petite voiture toute ronde aux suspensions très molles. `secret.ts` : ce qu'il partage avec la moto, le mot à taper et les réglages de conduite.
+- `src/world/circuit-room.ts` : la place autour de la piste, où la monoplace peut déborder avant d'être sortie. `contact.ts` : les chocs entre voitures ; on prédit où est l'autre malgré le retard du réseau, et chaque joueur ne déplace que la sienne. `sparks.ts` : les étincelles. `bumps.ts` : les mêmes chocs entre riders sur le reste de la carte ; ceux de la course et les autres ne se touchent pas.
 - `src/world/neon.ts` : l'ambiance cyberpunk (palette, tubes néon, skyline, trafic, pluie, carpe hologramme, écrans).
 - `src/render.ts` : le halo lumineux ; la résolution baisse toute seule si la machine ne suit pas.
 - `src/bike/physics.ts` : la conduite ; tous les réglages sont dans `TUNING`.

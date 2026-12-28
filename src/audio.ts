@@ -1,4 +1,4 @@
-import type { BikePhysics } from './bike/physics'
+import { TUNING, type BikePhysics } from './bike/physics'
 import { clamp } from './world/math'
 import { onPiste, SNOW } from './world/snow-ground'
 import { load, save } from './storage'
@@ -191,7 +191,7 @@ class Sound {
     gain.gain.setTargetAtTime(driving ? 0.05 + (pedalling ? 0.035 : 0) : 0, t, 0.08)
     if (driving) { [1, 1.5, 2.01].forEach((k, i) => tones[i].frequency.setTargetAtTime(rev * k, t, 0.04)); filter.frequency.setTargetAtTime(500 + rev * (pedalling ? 9 : 4), t, 0.06) }
     // Les pneus crient quand la monoplace glisse
-    const slide = driving && pace > 6 ? clamp((Math.abs(p.slip) - 0.1) / 0.4, 0, 1) : 0
+    const slide = (driving || (p.grounded && !p.skis && TUNING.drift)) && pace > 6 ? clamp((Math.abs(p.slip) - 0.1) / 0.4, 0, 1) : 0
     this.tyre.gain.gain.setTargetAtTime(slide * 0.34, t, 0.05); this.tyre.filter.frequency.setTargetAtTime(1150 + pace * 16 + slide * 250, t, 0.06)
     this.rain.gain.setTargetAtTime(p.z < SNOW.line - 6 ? 0.004 : 0.022, t, 0.8) // la neige étouffe tout
     const riding = p.crashed <= 0
