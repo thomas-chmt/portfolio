@@ -3,37 +3,41 @@ import { inTunnel, LAP, RAILS, ROAD, road, roadPoint, roadUnder, wrapS, type OnR
 import { groundHeight, insideSolid } from './world'
 
 /**
- * La place autour de la piste. En monoplace, on peut déborder du bitume jusqu'à `WIDE` mètres de l'axe, partout où la ville le permet :
- * contre un immeuble on frotte, au-delà de la limite on est sorti.
+ * La place autour de la piste, celle que montrent les barrières de lumière : tant qu'on est entre elles, tout est permis.
+ * À l'intérieur des virages, la barrière longe le vibreur et arrête la voiture : il n'y a rien à couper. Ailleurs, on peut déborder du bitume
+ * jusqu'à `WIDE` mètres de l'axe quand la ville le permet : contre un immeuble on frotte, au-delà de la limite on est sorti.
  */
 export const EDGE = ROAD.half + 1
 const WIDE = 10.5
+/** Un virage, à partir de cette courbure ; sa barrière commence `AHEAD` mètres avant et finit autant après. */
+const BEND = 0.009, AHEAD = 9
 const SIDES = [1, -1] as const
 
 /** Pour chaque côté et chaque mètre : jusqu'où va la voiture (son milieu), et si c'est un mur qui l'arrête. */
 const rooms = SIDES.map((side) => {
+  const inner = road.map((_, s) => { for (let k = -AHEAD; k <= AHEAD; k++) if (roadPoint(s + k).curve * side > BEND) return true; return false })
   const wall = new Uint8Array(LAP), raw = road.map((p, s) => {
     if (inTunnel(s, 2) || RAILS.some(([a, b, k]) => k === side && s > a - 2 && s < b + 2)) return EDGE
-    // Dans un virage serré, on s'arrête avant le centre : au-delà, on serait déjà plus loin sur la piste
-    let bend = 0; for (let k = -6; k <= 6; k++) bend = Math.max(bend, roadPoint(s + k).curve * side)
-    const most = Math.min(WIDE, bend > 0.02 ? 1 / bend - 1 : WIDE)
+    if (inner[s]) { wall[s] = 1; return EDGE }
     let y = p.y
-    for (let d = ROAD.half; d <= most + 1.2; d += 0.3) {
+    for (let d = ROAD.half; d <= WIDE + 1.2; d += 0.3) {
       const x = p.x + Math.cos(p.yaw) * d * side, z = p.z - Math.sin(p.yaw) * d * side, g = groundHeight(x, z, y + 0.6)
       const solid = g - y > 0.35 || insideSolid(x, g + 0.5, z, 0.1) // les lampadaires ne comptent pas : on les évite, ou on cogne
       if (solid) { wall[s] = 1; return d - 1.4 }
       if (y - g > 0.35) return d - 0.6 // le vide, ou l'eau
       y = g
     }
-    return most
+    return WIDE
   })
-  // La limite s'écarte et se resserre en douceur : jamais une marche dans laquelle taper
-  const at = raw.map((v) => Math.max(EDGE, v))
+  // La limite s'écarte et se resserre en douceur, sans jamais dépasser la place qu'il y a
+  const around = (list: number[], i: number, r: number, f: (a: number, b: number) => number, from: number) => { let v = from; for (let k = -r; k <= r; k++) v = f(v, list[wrapS(i + k)]); return v }
+  const tight = raw.map((_, i) => Math.max(EDGE, around(raw, i, 6, Math.min, WIDE)))
   for (let turn = 0; turn < 2; turn++) {
-    for (let i = 0; i < LAP; i++) at[i] = Math.min(at[i], at[wrapS(i - 1)] + 0.2)
-    for (let i = LAP - 1; i >= 0; i--) at[i] = Math.min(at[i], at[wrapS(i + 1)] + 0.2)
+    for (let i = 0; i < LAP; i++) tight[i] = Math.min(tight[i], tight[wrapS(i - 1)] + 0.2)
+    for (let i = LAP - 1; i >= 0; i--) tight[i] = Math.min(tight[i], tight[wrapS(i + 1)] + 0.2)
   }
-  const hard = wall.map((_, i) => { for (let k = -8; k <= 8; k++) if (wall[wrapS(i + k)]) return 1; return 0 })
+  const at = tight.map((_, i) => around(tight, i, 6, (a, b) => a + b, 0) / 13)
+  const hard = wall.map((_, i) => { for (let k = -16; k <= 16; k++) if (wall[wrapS(i + k)]) return 1; return 0 })
   return { at, hard }
 })
 export const roomAt = (s: number, side: number) => { const r = rooms[side > 0 ? 0 : 1], i = Math.floor(wrapS(s)) % LAP; return { limit: r.at[i], hard: !!r.hard[i] } }

@@ -92,9 +92,6 @@ export class Circuit {
   /** Secondes à attendre à l'arrêt, après avoir coupé ou s'être fait remettre sur la piste. */
   private wait = 0
   private cutting = false
-  /** Débordement en cours : où il a commencé, et depuis combien de temps ; -1 sur le bitume. */
-  private wideFrom = -1
-  private wideTime = 0
   private tyres = new Tyres()
   private sparks = new Sparks()
   /** Les autres voitures, telles qu'on les voit. */
@@ -195,7 +192,7 @@ export class Circuit {
       const gone = AWAY - this.away
       this.wait = ahead > 0 ? Math.max(0, idealTime(this.s, ahead) + FINE - gone) * clamp((ahead - 10) / 12, 0, 1) : 0 // un simple écart ne coûte que son élan
       this.away = 0; this.count(this.s, q.s); this.s = q.s; this.v = this.wait > 0 ? 0 : Math.max(0, b.speed)
-      this.course = b.yaw; this.slip = 0; this.cutting = true; this.wideFrom = -1
+      this.course = b.yaw; this.slip = 0; this.cutting = true
       this.calm()
       b.rail = this.drive
       this.onEvent(this.wait > 0 ? 'cut' : 'back')
@@ -212,7 +209,7 @@ export class Circuit {
     const p = roadPoint(Math.floor(s)), k = s - Math.floor(s), q = roadPoint(Math.floor(s) + 1)
     b.spawn(lerp(p.x, q.x, k) + Math.cos(p.yaw) * d, lerp(p.z, q.z, k) - Math.sin(p.yaw) * d, p.yaw, lerp(p.y, q.y, k) + 0.5)
     b.pitch = Math.atan(p.slope); this.s = s
-    this.course = p.yaw; this.slip = this.wait = 0; this.drifting = false; this.wideFrom = -1
+    this.course = p.yaw; this.slip = this.wait = 0; this.drifting = false
     this.calm()
     this.last.x = b.x; this.last.z = b.z
   }
@@ -316,22 +313,11 @@ export class Circuit {
     this.lapTime += dt
     if (racing) this.raceTime += dt
     if (!at || Math.abs(at.d) > roomAt(at.s, at.d).limit + 0.05) return this.fall(b)
-    this.widen(at, dt)
     this.count(this.s, at.s)
     this.s = at.s
     this.settle(b, at)
   }
 
-  /** Déborder ne doit rien rapporter : de retour sur le bitume, on rend le temps gagné en coupant. */
-  private widen(at: OnRoad, dt: number) {
-    const d = Math.abs(at.d)
-    if (this.wideFrom < 0) { if (d > EDGE) { this.wideFrom = at.s; this.wideTime = 0 } return }
-    this.wideTime += dt
-    if (d > ROAD.half) return
-    const ahead = wrapS(at.s - this.wideFrom + LAP / 2) - LAP / 2, won = ahead > 8 ? idealTime(this.wideFrom, ahead) - this.wideTime : 0
-    this.wideFrom = -1
-    if (won > 0.15) { this.wait = won + 0.5; this.cutting = true; this.onEvent('cut') }
-  }
   /** La route sous la voiture, ou à côté d'elle ; jamais celle d'à côté. */
   private under(b: BikePhysics): OnRoad | null {
     return beside(b.x, b.z, this.s, b.y)
