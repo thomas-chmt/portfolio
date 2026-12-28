@@ -24,6 +24,9 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
 .hint { position: fixed; left: 24px; bottom: 20px; padding: 0; background: none; color: var(--paper); font-weight: 600; text-shadow: 0 1px 3px var(--ink); visibility: hidden; }
 .help.closed + .hint { visibility: visible; transition: visibility 0s .45s; }
+.quit { bottom: 62px; }
+.help.closed ~ .quit { visibility: visible; }
+.quit[hidden], .touch .quit { display: none; }
 .close { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; font-size: 22px; line-height: 1; background: none; }
 .touch-help { display: none; max-width: 34ch; padding-right: 24px; }
 

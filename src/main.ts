@@ -280,7 +280,7 @@ chase.attach(renderer.domElement)
 for (const t of ['keydown', 'pointerup']) addEventListener(t, () => sound.start())
 let place = 0
 touchControls(() => goTo((place = (place + 1) % spawns.length)))
-for (const id of ['offer', 'unrace']) document.getElementById(id)!.addEventListener('click', drive)
+for (const id of ['offer', 'unrace', 'quit']) document.getElementById(id)!.addEventListener('click', drive)
 document.getElementById('hint')!.addEventListener('click', () => toggleHelp((helpOpen = true)))
 document.getElementById('close')!.addEventListener('click', () => toggleHelp((helpOpen = false)))
 

@@ -5,7 +5,7 @@ import type { Input } from '../input'
 import { clamp, damp, lerp, wrapAngle } from './math'
 import { glow } from './neon'
 import { BOOSTS, inTunnel, LAP, MOUTHS, onQuay, PORT, RAIL, RAILS, reach, ROAD, road, roadPoint, roadUnder, TUBE, TUNNEL_S, WALL, wrapS, type OnRoad } from './circuit-ground'
-import { beside, EDGE, roomAt } from './circuit-room'
+import { beside, EDGE, LIGHT, OPEN, roomAt, SOLID, WATERSIDE } from './circuit-room'
 import { circuitDecor, TONE } from './circuit-decor'
 import { touch, type Car } from './contact'
 import { boreAt, boreRoof } from './landing'
@@ -49,6 +49,8 @@ const TUMBLE = 14
 const BACK = ROAD.half - 0.6, CUT = 110, FINE = 1.5, RESCUE = 3
 /** À côté du bitume : l'allure vers laquelle on retombe, et l'adhérence qui reste. */
 const ROUGH = { speed: 17, drag: 1.1, grip: 0.8 }
+/** De combien il faut pointer vers une barrière de lumière pour la traverser (sinus de l'angle) : 30° en ville, 35° au bord de l'eau, 55° à la corde d'un virage serré, où on arrive forcément de travers. */
+const THROUGH = { light: 0.5, water: 0.57, tight: 0.82, bend: 0.03 }
 
 const idealTime = (from: number, ahead: number) => { const a = Math.floor(wrapS(from)), b = a + Math.round(ahead); return b <= LAP ? IDEAL[b] - IDEAL[a] : IDEAL[LAP] - IDEAL[a] + IDEAL[b - LAP] }
 
@@ -190,7 +192,7 @@ export class Circuit {
     const q = roadUnder(b.x, b.z), ahead = q ? wrapS(q.s - this.s + LAP / 2) - LAP / 2 : Infinity
     if (q && Math.abs(q.d) < BACK && Math.abs(b.y - q.y) < 0.5 && b.grounded && b.crashed <= 0 && !b.boat && Math.abs(ahead) < CUT) {
       const gone = AWAY - this.away
-      this.wait = ahead > 0 ? Math.max(0, idealTime(this.s, ahead) + FINE - gone) * clamp((ahead - 10) / 12, 0, 1) : 0 // un simple écart ne coûte que son élan
+      this.wait = ahead > 0 ? Math.max(0, idealTime(this.s, ahead) + FINE - gone) * clamp((ahead - 20) / 12, 0, 1) : 0 // un simple écart ne coûte que son élan
       this.away = 0; this.count(this.s, q.s); this.s = q.s; this.v = this.wait > 0 ? 0 : Math.max(0, b.speed)
       this.course = b.yaw; this.slip = 0; this.cutting = true
       this.calm()
@@ -322,12 +324,16 @@ export class Circuit {
   private under(b: BikePhysics): OnRoad | null {
     return beside(b.x, b.z, this.s, b.y)
   }
-  /** Jusqu'où la voiture peut aller avant un mur, de ce côté ; 0 s'il n'y en a pas. */
+  /** Jusqu'où la voiture peut aller avant d'être retenue, de ce côté ; 0 si rien ne la retient. */
   private wall(q: OnRoad) {
     if (inTunnel(q.s)) return TUBE.half - CAR.half
     if (RAILS.some(([a, b, side]) => q.s > a && q.s < b && side * q.d > 0)) return RAIL.at - CAR.half
-    const { limit, hard } = roomAt(q.s, q.d)
-    return hard ? limit : 0
+    const { limit, kind } = roomAt(q.s, q.d)
+    if (kind === OPEN) return 0
+    // Une barrière de lumière ne retient que ceux qui la frôlent : en fonçant dedans, on la traverse
+    const p = roadPoint(Math.floor(q.s)), side = Math.sign(q.d), into = Math.sign(this.v) * Math.sin(this.course - p.yaw) * side
+    const least = p.curve * side > THROUGH.bend ? THROUGH.tight : kind === LIGHT ? THROUGH.light : kind === WATERSIDE ? THROUGH.water : Infinity
+    return kind !== SOLID && into > least ? 0 : limit
   }
   /** Contre un mur : on glisse le long, en perdant de la vitesse selon l'angle du choc. */
   private scrape(b: BikePhysics, q: OnRoad, wall: number) {

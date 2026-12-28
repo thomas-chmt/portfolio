@@ -44,9 +44,9 @@ export function setRace(time: number, passed: number, total: number) {
 }
 /** Une ligne libre à la place du chrono. */
 export function setStatus(text: string) { raceEl.hidden = false; raceEl.textContent = text }
-const offerEl = $('offer'), unraceEl = $('unrace')
+const offerEl = $('offer'), unraceEl = $('unrace'), quitEl = $('quit')
 /** Près de la ligne de départ : F pour une monoplace. Au doigt, un bouton la rend. */
-export function setOffer(near: boolean, driving: boolean) { if (offerEl.hidden === near) offerEl.hidden = !near; if (unraceEl.hidden === driving) unraceEl.hidden = !driving }
+export function setOffer(near: boolean, driving: boolean) { if (offerEl.hidden === near) offerEl.hidden = !near; if (unraceEl.hidden === driving) unraceEl.hidden = quitEl.hidden = !driving }
 /** Le circuit n'est pas un jeu à l'écran : l'invitation y emmène. */
 export const MONACO = 'monaco'
 let join: () => void = () => {}

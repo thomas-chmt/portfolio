@@ -4,30 +4,33 @@ import { groundHeight, insideSolid } from './world'
 
 /**
  * La place autour de la piste, celle que montrent les barrières de lumière : tant qu'on est entre elles, tout est permis.
- * À l'intérieur des virages, la barrière longe le vibreur et arrête la voiture : il n'y a rien à couper. Ailleurs, on peut déborder du bitume
- * jusqu'à `WIDE` mètres de l'axe quand la ville le permet : contre un immeuble on frotte, au-delà de la limite on est sorti.
+ * À l'intérieur des virages, la barrière longe le vibreur ; au port, le bord du quai. On glisse le long si on la frôle, on la traverse si on fonce
+ * dedans : on est alors sorti. Ailleurs, on peut déborder du bitume jusqu'à `WIDE` mètres de l'axe quand la ville le permet. Seuls les immeubles arrêtent pour de bon.
  */
 export const EDGE = ROAD.half + 1
 const WIDE = 10.5
 /** Un virage, à partir de cette courbure ; sa barrière commence `AHEAD` mètres avant et finit autant après. */
 const BEND = 0.009, AHEAD = 9
 const SIDES = [1, -1] as const
+/** Ce qui borde la piste : rien (au-delà, on est sorti), une barrière de lumière, le bord de l'eau, un vrai mur. */
+export const OPEN = 0, LIGHT = 1, WATERSIDE = 2, SOLID = 3
 
-/** Pour chaque côté et chaque mètre : jusqu'où va la voiture (son milieu), et si c'est un mur qui l'arrête. */
+/** Pour chaque côté et chaque mètre : jusqu'où va la voiture (son milieu), et ce qui l'attend là. */
 const rooms = SIDES.map((side) => {
   const inner = road.map((_, s) => { for (let k = -AHEAD; k <= AHEAD; k++) if (roadPoint(s + k).curve * side > BEND) return true; return false })
   const wall = new Uint8Array(LAP), raw = road.map((p, s) => {
     if (inTunnel(s, 2) || RAILS.some(([a, b, k]) => k === side && s > a - 2 && s < b + 2)) return EDGE
-    if (inner[s]) { wall[s] = 1; return EDGE }
-    if (onQuay(s, side)) { wall[s] = 1; return Math.max(EDGE, reach(s, side) - 1) } // au bord de l'eau, la barrière retient la voiture
+    if (onQuay(s, side)) { wall[s] = WATERSIDE; return inner[s] ? EDGE : Math.max(EDGE, reach(s, side) - 1) }
     let y = p.y
     for (let d = ROAD.half; d <= WIDE + 1.2; d += 0.3) {
       const x = p.x + Math.cos(p.yaw) * d * side, z = p.z - Math.sin(p.yaw) * d * side, g = groundHeight(x, z, y + 0.6)
       const solid = g - y > 0.35 || insideSolid(x, g + 0.5, z, 0.1) // les lampadaires ne comptent pas : on les évite, ou on cogne
-      if (solid) { wall[s] = 1; return d - 1.4 }
-      if (y - g > 0.35) return d - 0.6 // le vide, ou l'eau
+      if (solid && (!inner[s] || d < ROAD.side)) { wall[s] = SOLID; return inner[s] ? EDGE : d - 1.4 }
+      if (inner[s] && d >= ROAD.side) break
+      if (y - g > 0.35 && !inner[s]) return d - 0.6 // le vide
       y = g
     }
+    if (inner[s]) { wall[s] = LIGHT; return EDGE }
     return WIDE
   })
   // La limite s'écarte et se resserre en douceur, sans jamais dépasser la place qu'il y a
@@ -38,10 +41,11 @@ const rooms = SIDES.map((side) => {
     for (let i = LAP - 1; i >= 0; i--) tight[i] = Math.min(tight[i], tight[wrapS(i + 1)] + 0.2)
   }
   const at = tight.map((_, i) => around(tight, i, 6, (a, b) => a + b, 0) / 13)
-  const hard = wall.map((_, i) => { for (let k = -16; k <= 16; k++) if (wall[wrapS(i + k)]) return 1; return 0 })
-  return { at, hard }
+  // Juste avant et après un mur, la limite s'est resserrée : on y glisse aussi
+  const kind = wall.map((own, i) => { if (own) return own; for (let k = -16; k <= 16; k++) if (wall[wrapS(i + k)]) return LIGHT; return OPEN })
+  return { at, kind }
 })
-export const roomAt = (s: number, side: number) => { const r = rooms[side > 0 ? 0 : 1], i = Math.floor(wrapS(s)) % LAP; return { limit: r.at[i], hard: !!r.hard[i] } }
+export const roomAt = (s: number, side: number) => { const r = rooms[side > 0 ? 0 : 1], i = Math.floor(wrapS(s)) % LAP; return { limit: r.at[i], kind: r.kind[i] } }
 
 /** Où est la voiture par rapport à la piste, même loin à côté du bitume. `from` : là où elle était, pour ne jamais sauter sur la route voisine. */
 export function beside(x: number, z: number, from: number, y: number): OnRoad | null {
