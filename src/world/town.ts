@@ -1,9 +1,9 @@
-import { CASINO, CORNER, inTunnel, LAP, openDist, reach, road, roadPoint, wrapS } from './circuit-ground'
+import { CASINO, CORNER, inTunnel, LAP, onQuay, openDist, PORT, reach, road, roadPoint, wrapS } from './circuit-ground'
 import { BORES } from './landing'
 import { solids } from './layout'
 import { seeded } from './math'
 import { streetEdge } from './streets'
-import { DOCKS, edgeDist, FRONTAGE, inSea, SHORE, WATER } from './plan'
+import { DOCKS, edgeDist, FRONTAGE, inSea, SHORE, SLIPS, WATER } from './plan'
 import { WAYS } from './subway-ground'
 import { landHeight, terrainHeight } from './terrain'
 
@@ -29,7 +29,7 @@ const hits = (b: Block, x: number, z: number, margin = 0) => { const dx = x - b.
 
 /** Les endroits qui restent dégagés : la ville d'origine, les passages, les docks et leur esplanade, les bouches du métro. [x0, x1, z0, z1] */
 const KEEP: number[][] = [
-  [-126, 107.5, -70, 104], [92, 106, 0, 200], [104, 172, 184, 240], [DOCKS.x - 100, 372, SHORE.gate.z - 46, 480], [-50, 100, 186, 210], [92, 130, 158, 200],
+  [-126, 107.5, -70, 104], [92, 106, 0, 200], [104, 172, 184, 240], [DOCKS.x - 100, 372, SHORE.gate.z - 46, 480], [56, 108, 180, 200], [-56, -32, 172, 210], [92, 130, 158, 200],
   ...BORES.map((b) => [b.x0 - 5, b.x1 + 5, b.from - 6, b.to + 14]), ...WAYS.map((w) => [w.x0 - 3, w.x1 + 3, w.z0 - 3, w.z1 + 16]),
 ]
 /** Vrai si la boîte ne gêne rien ; `gap` : mètres libres au-delà des accotements. */
@@ -126,21 +126,22 @@ export const boards: Board[] = [], BOARD = { w: 7.4, h: 1.5 }
 
 // --- La piscine, entre les deux lignes droites (son bord est dans layout.ts)
 export const POOL = { x: -134, z: 311, w: 8, d: 21 }
-// --- Les yachts, à quai du Tabac à la Rascasse, puis quelques-uns devant le front de port
+// --- Les yachts, la poupe contre la piste de la chicane à la Rascasse, puis quelques-uns devant l'entrée des docks
 export interface Yacht { x: number; z: number; yaw: number; len: number; wide: number; n: number }
 export const yachts: Yacht[] = []
 {
   const rnd = seeded(44)
   const moor = (x: number, z: number, yaw: number, len: number) => {
     const wide = len * 0.27, b: Block = { x, z, yaw, w: wide, d: len, y0: WATER - 2, y1: WATER + len * 0.32 }
-    for (const [px, pz] of spread(b, 1.2)) if (!inSea(px, pz) || walls.some((o) => hits(o, px, pz, 1))) return
+    for (const [px, pz] of spread(b, 0.2)) if (!inSea(px, pz)) return
+    for (const [px, pz] of spread(b, 0.8)) if (walls.some((o) => hits(o, px, pz, 0.8)) || SLIPS.some((o) => px > o.x0 - 2 && px < o.x1 + 2 && pz < o.z1 + 8)) return
     walls.push(b); yachts.push({ x, z, yaw, len, wide, n: yachts.length })
   }
-  for (let s = CORNER.tabac + 14; s < CORNER.rascasse - 8; s += 3) {
-    const len = 12 + rnd() * 12, p = aside(s, 14.6 + len / 2)
+  for (let s = PORT[0]; s < CORNER.rascasse - 8; s += 1) {
+    const len = 12 + rnd() * 12, p = aside(s, reach(s, 1) + 0.5 + len / 2)
     moor(p.x, p.z, p.yaw + Math.PI / 2 + (rnd() - 0.5) * 0.08, len)
   }
-  for (let x = -26; x < 96; x += 5) { const len = 13 + rnd() * 11; moor(x, SHORE.front + 3.6 + len / 2, (rnd() - 0.5) * 0.08, len) }
+  for (let x = SHORE.from + 5; x < 100; x += 5) { const len = 13 + rnd() * 11; moor(x, SHORE.front + 1.8 + len / 2, (rnd() - 0.5) * 0.08, len) }
 }
 
 // --- Lampadaires et palmiers
@@ -151,7 +152,7 @@ export const lamps: { x: number; y: number; z: number; yaw: number; s: number }[
     if (inTunnel(s, 4)) continue
     const c = road[s].curve, first = c > 0.01 ? -1 : 1
     for (const side of [first, -first]) {
-      const p = aside(s, side * (reach(s, side) + 0.5)), quay = reach(s, side) > 10
+      const p = aside(s, side * (reach(s, side) + 0.5)), quay = onQuay(s, side)
       if (!quay && (blocked(p.x, p.z, 0.3) || Math.abs(terrainHeight(p.x, p.z) - p.y) > 1.5)) continue
       if (quay) continue
       lamps.push({ x: p.x, y: p.y, z: p.z, yaw: p.yaw + (side < 0 ? Math.PI : 0), s }); trunks.push({ x: p.x, z: p.z, y: p.y, r: 0.1 })
@@ -162,7 +163,7 @@ export const lamps: { x: number; y: number; z: number; yaw: number; s: number }[
   for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; if (Math.cos(a - CASINO.yaw) > -0.75) plant(FOUNTAIN.x + Math.sin(a) * 11.5, FOUNTAIN.z + Math.cos(a) * 11.5, 1.05 + rnd() * 0.3) }
   for (let s = CORNER.chicane + 10; s < CORNER.noghes; s += 13) { const p = aside(s, -10); plant(p.x, p.z, 0.95 + rnd() * 0.35) }
   for (let s = LAP - 130; s < LAP + 110; s += 17) for (const side of [1, -1]) { const p = aside(wrapS(s), side * 10); plant(p.x, p.z, 1 + rnd() * 0.35) }
-  for (let x = -33; x < 100; x += 12) plant(x, 206, 0.95 + rnd() * 0.3)
+  for (let x = 66; x < 104; x += 12) plant(x, 196, 0.95 + rnd() * 0.3)
   for (const z of [192, 212, 222, 232]) plant(110.5, z, 1.1)
 }
 

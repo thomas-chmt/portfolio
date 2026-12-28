@@ -336,7 +336,7 @@ export const KAIJU = { x: -48, z: 330 }
 // --- La côte ----------------------------------------------------------------
 /** Les murs de quai : [x0, x1, z0, z1]. Le long de la piste, c'est circuit.ts qui les dessine. */
 export const QUAYS: [number, number, number, number][] = [
-  [-100, -52, SHORE.front, SHORE.front + 1.2], [-36, SHORE.gate.x, SHORE.front, SHORE.front + 1.2], [SHORE.gate.x - 1.2, SHORE.gate.x, SHORE.front, SHORE.gate.z],
+  [SHORE.from, SHORE.gate.x, SHORE.front, SHORE.front + 1.2], [SHORE.gate.x - 1.2, SHORE.gate.x, SHORE.front, SHORE.gate.z],
   [SHORE.gate.x - 1.2, 138, SHORE.gate.z, SHORE.gate.z + 1.2], [SLIPS[1].x1 + 0.6, SHORE.docks.x, SHORE.gate.z, SHORE.docks.z],
   [SHORE.docks.x - 1.2, BAY.east, SHORE.docks.z, SHORE.docks.z + 1.2],
 ]
@@ -552,7 +552,7 @@ for (let i = posts.length - 1; i >= 0; i--) if (posts[i].kind === 'tree' && ((po
     if (terrainHeight(x, z) > 3 && !posts.some((p) => Math.hypot(p.x - x, p.z - z) < 4.2)) posts.push({ x, z, y: terrainHeight(x, z), r: 0.32, kind: 'tree', scale })
   }
 }
-for (const [x, z] of [[-70, 204], [-24, 204], [26, 204], [64, 204], [92, 204], [112, 208], [134, 210], [134, 232], [166.5, 213]]) posts.push({ x, z, y: 0, r: 0.12, kind: 'lamp', scale: 1 })
+for (const [x, z] of [[72, 196], [90, 196], [112, 208], [134, 210], [134, 232], [166.5, 213]]) posts.push({ x, z, y: 0, r: 0.12, kind: 'lamp', scale: 1 })
 {
   // Les réverbères du quartier du casino, d'un trottoir à l'autre, comme en ville
   let left = 14, side = 1

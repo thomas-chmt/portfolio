@@ -4,7 +4,7 @@ import type { BikePhysics } from '../bike/physics'
 import type { Input } from '../input'
 import { clamp, damp, lerp, wrapAngle } from './math'
 import { glow } from './neon'
-import { BOOSTS, inTunnel, LAP, MOUTHS, RAIL, RAILS, reach, ROAD, road, roadPoint, roadUnder, TUBE, TUNNEL_S, WALL, wrapS, type OnRoad } from './circuit-ground'
+import { BOOSTS, inTunnel, LAP, MOUTHS, onQuay, PORT, RAIL, RAILS, reach, ROAD, road, roadPoint, roadUnder, TUBE, TUNNEL_S, WALL, wrapS, type OnRoad } from './circuit-ground'
 import { beside, EDGE, roomAt } from './circuit-room'
 import { circuitDecor, TONE } from './circuit-decor'
 import { touch, type Car } from './contact'
@@ -438,7 +438,7 @@ export class Circuit {
     const foot = (s: number, side: number, L: number) => {
       const p = roadPoint(s)
       if (inTunnel(s, 1)) return -0.4
-      if (L > 10) return SEABED - 0.5 - p.y
+      if (onQuay(s, side)) return SEABED - 0.5 - p.y
       if (side < 0 && s > WALL[0] - 6 && s < WALL[1] + 8) {
         const x = p.x - Math.cos(p.yaw) * L, z = p.z + Math.sin(p.yaw) * L, b = boreAt(x, z)
         return Math.min(-0.3, b ? boreRoof(b, z) + 0.05 - p.y : -0.6 - p.y)
@@ -455,8 +455,8 @@ export class Circuit {
     }
     // Par paires de points : chaque paire est une bande
     strip(14, 0, LAP, (s) => {
-      const L = reach(s, 1), R = reach(s, -1), fade = (r: number) => (r > 10 || inTunnel(s, 1) || r < 8 ? 0 : -0.12), kl = Math.min(L, ROAD.side - 0.8), kr = Math.min(R, ROAD.side - 0.8)
-      return [[-R, foot(s, -1, R), 3], [-R, fade(R), 3], [-R, fade(R), 2], [-kr, 0, 2], [-kr, 0, 2], [-half, 0, 2], [-half, 0, 0], [half, 0, 0], [half, 0, 2], [kl, 0, 2], [kl, 0, 2], [L, fade(L), 2], [L, fade(L), 3], [L, foot(s, 1, L), 3]]
+      const L = reach(s, 1), R = reach(s, -1), fade = (r: number, side: number) => (onQuay(s, side) || inTunnel(s, 1) || r < 8 ? 0 : -0.12), kl = Math.min(L, ROAD.side - 0.8), kr = Math.min(R, ROAD.side - 0.8)
+      return [[-R, foot(s, -1, R), 3], [-R, fade(R, -1), 3], [-R, fade(R, -1), 2], [-kr, 0, 2], [-kr, 0, 2], [-half, 0, 2], [-half, 0, 0], [half, 0, 0], [half, 0, 2], [kl, 0, 2], [kl, 0, 2], [L, fade(L, 1), 2], [L, fade(L, 1), 3], [L, foot(s, 1, L), 3]]
     })
     const a = RAIL.at, o = RAIL.at + RAIL.thick
     for (const [from, to, side] of RAILS) strip(6, from, to, () => [[a * side, -0.05, 1], [a * side, RAIL.h, 1], [a * side, RAIL.h, 1], [o * side, RAIL.h, 1], [o * side, RAIL.h, 1], [o * side, -0.05, 1]])
@@ -480,7 +480,7 @@ export class Circuit {
           float pool = mix(exp(-pow(mod(s, 30.) - 15., 2.) / 34.), .55, under);
           float shadow = 1. - .6 * smoothstep(1.7, .4, length((w.xz - bike.xz) * .8)) * step(abs(bike.y - w.y), 1.);
           // Là où une rue la rejoint, le trottoir s'ouvre
-          float gap = step(.5, door);
+          float gap = step(.5, door), quay = step(${PORT[0].toFixed(1)}, s) * step(s, ${PORT[1].toFixed(1)}) * step(0., d);
           vec3 tar = vec3(.02, .022, .04) * (.85 + .3 * hash(floor(w.xz * 6.)) * smoothstep(40., 5., away));
           tar += lit * (.012 + .05 * pool);
           // Le bitume mouillé garde un reflet, plus fort de loin
@@ -514,10 +514,10 @@ export class Circuit {
             c = mix(c, tar, gap);
             c = mix(c, kerb * (.5 + .6 * pool), race * step(ad, 7.) * max(in_, out_) * (1. - under));
             // Le bord du quai
-            c += mood * .9 * bar(ad - 12.1, .08);
+            c += mood * .9 * quay * bar(ad - 8.15, .07);
             c *= shadow;
           } else {
-            if (ad < 12.) {
+            if (quay < .5) {
               // Le flanc de la montée : les mêmes courbes de niveau que la colline
               float lvl = w.y / 2.5, e = fwidth(lvl);
               c = vec3(.008, .009, .05) + vec3(.02, .5, .62) * .55 * (1. - smoothstep(e * .7, e * 1.6, abs(fract(lvl - .5) - .5))) * (1. - smoothstep(.12, .4, e));

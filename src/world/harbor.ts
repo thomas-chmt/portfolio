@@ -3,7 +3,7 @@ import { CRANES, crates, KAIJU, SHIP, WHEEL } from './layout'
 import { damp, seeded, wrapAngle } from './math'
 import { mergeStatic } from './merge'
 import { glow, glowMat, HAZE, NEON, tubes, type Line, type P3 } from './neon'
-import { CORNER, roadPoint } from './circuit-ground'
+import { PORT, reach, roadPoint } from './circuit-ground'
 import { BAY, DOCKS, SHORE, SLIPS, WATER } from './plan'
 import { canvasTexture } from './texture'
 import { groundHeight as worldHeight } from './world'
@@ -70,7 +70,7 @@ export function seaMaterial() {
         float hue = sin(p.x * .045 + sin(p.y * .02) * 2.) * .5 + .5;
         vec3 neon = mix(vec3(.06, .75, .95), vec3(.95, .12, .5), smoothstep(.35, .65, hue));
         vec3 c = vec3(.008, .016, .05) + neon * (crest * .6 * far + .05);
-        float quay = p.x > ${SHORE.docks.x.toFixed(1)} ? ${SHORE.docks.z.toFixed(1)} : p.x > ${SHORE.gate.x.toFixed(1)} ? ${SHORE.gate.z.toFixed(1)} : ${SHORE.front.toFixed(1)};
+        float quay = p.x > ${SHORE.docks.x.toFixed(1)} ? ${SHORE.docks.z.toFixed(1)} : p.x > ${SHORE.gate.x.toFixed(1)} ? ${SHORE.gate.z.toFixed(1)} : p.x > ${SHORE.from.toFixed(1)} ? ${SHORE.front.toFixed(1)} : -1e3;
         float shore = 1. - smoothstep(0., 1.4, p.y - quay - 1.4 - sin(p.x * .5 + t) * .3);
         c += vec3(.1, .8, 1.) * shore * .5;
         gl_FragColor = vec4(mix(c, haze, smoothstep(120., 760., d)), 1.);
@@ -97,9 +97,9 @@ export function harbor(onRoar: () => void, onBlast: (x: number, z: number) => vo
   // --- La mer : des reflets étirés, calculés au pixel
   const sea = seaMaterial(), bay = new THREE.Group(); bay.position.set(-DOCKS.x, 0, -DOCKS.z); group.add(bay)
   {
-    // Son contour : les quais, le bord de la piste du Tabac à la Rascasse, et le pied des immeubles
+    // Son contour : les quais, le bord de la piste, de la chicane à la Rascasse, et le pied des immeubles
     const { front, gate, docks } = SHORE, edge: [number, number][] = [[docks.x - 0.5, docks.z + 0.6], [docks.x - 0.5, gate.z + 0.6], [gate.x - 0.6, gate.z + 0.6], [gate.x - 0.6, front + 0.6]]
-    for (let s = CORNER.tabac + 26; s < CORNER.rascasse - 6; s += 4) { const p = roadPoint(s); edge.push([p.x + Math.cos(p.yaw) * 11.6, p.z - Math.sin(p.yaw) * 11.6]) }
+    for (let s = PORT[0]; s < PORT[1]; s += 3) { const p = roadPoint(s), d = reach(s, 1) - 0.8; edge.push([p.x + Math.cos(p.yaw) * d, p.z - Math.sin(p.yaw) * d]) }
     edge.push([BAY.west - 1, 440], [BAY.west - 1, BAY.south + 12], [BAY.bend + 3, BAY.south + 12], [BAY.bend + 3, BAY.docks + 12], [BAY.east + 8, BAY.docks + 12], [BAY.east + 8, docks.z + 0.6])
     const g = new THREE.ShapeGeometry(new THREE.Shape(edge.map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-Math.PI / 2)
     const water = new THREE.Mesh(g, sea); water.position.y = WATER; bay.add(water)

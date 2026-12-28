@@ -102,14 +102,14 @@ export const WALL: [number, number] = [138, 402]
 export const RAILS: [number, number, number][] = [[WALL[0] - 4, WALL[1] + 6, -1]]
 export const RAIL = { at: 7.1, thick: 0.35, h: 0.95 }
 
-// --- Le port : le quai longe la piste, du Tabac à la Rascasse
-export const PORT: [number, number] = [CORNER.tabac + 2, CORNER.rascasse - 5]
-/** Jusqu'où va le quai, à gauche de la piste. */
-export const QUAY_SIDE = 12
+// --- Le port : l'eau touche la piste, à sa gauche, de la chicane à la Rascasse. Le bord de l'accotement est le quai
+export const PORT: [number, number] = [CORNER.chicane + 12, CORNER.rascasse - 5]
+/** Vrai là où l'accotement est un quai. */
+export const onQuay = (s: number, side: number) => side > 0 && s > PORT[0] && s < PORT[1]
 /** Largeur roulable à cet endroit, de ce côté. Dans un virage serré, elle s'arrête avant le centre du virage : au-delà, le ruban se replierait. */
 export const reach = (s: number, side: number) => {
   if (inTunnel(s, 1)) return TUBE.half
-  const wide = side > 0 && s > PORT[0] && s < PORT[1] ? QUAY_SIDE + 0.4 : RAILS.some(([a, b, k]) => k === side && s > a && s < b) ? RAIL.at + RAIL.thick + 0.15 : ROAD.side, bend = roadPoint(Math.floor(s)).curve * side
+  const wide = RAILS.some(([a, b, k]) => k === side && s > a && s < b) ? RAIL.at + RAIL.thick + 0.15 : ROAD.side, bend = roadPoint(Math.floor(s)).curve * side
   return bend > 0.05 ? Math.min(wide, Math.max(ROAD.half + 1.3, 1 / bend - 0.2)) : wide
 }
 
@@ -220,7 +220,7 @@ export function roadUnder(x: number, z: number): OnRoad | null {
   }
   if (!hit) return null
   // Passé le bord, l'accotement s'efface dans le sol
-  hit.y -= 0.12 * smoothstep(ROAD.side - 0.8, ROAD.side, Math.abs(hit.d)) * (inTunnel(hit.s) ? 0 : 1)
+  hit.y -= 0.12 * smoothstep(ROAD.side - 0.8, ROAD.side, Math.abs(hit.d)) * (inTunnel(hit.s) || onQuay(hit.s, hit.d) ? 0 : 1)
   return hit
 }
 /** Vrai dans un muret. */

@@ -126,10 +126,10 @@ function rawHeight(x: number, z: number) {
   y = levelGames(x, z, levelStreets(x, z, y))
   y = carve(x, z, y)
   if (!roadUnder(x, z)) y = cover(x, z, y)
-  if (z < 200) return y
+  if (z < 160) return y
   for (const s of SLIPS) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return lerp(Math.max(0, y), SEABED + 1.4, (z - s.z0) / (s.z1 - s.z0))
   // Le long de la piste, le bord du quai est dessiné et roulé à part : le terrain plonge juste dessous
-  return inSea(x, z) || (x < -70 && inSea(x + 1.6, z)) ? SEABED : y
+  return inSea(x, z, 1.6) ? SEABED : y
 }
 
 export const heights = new Float32Array(NX * NZ)

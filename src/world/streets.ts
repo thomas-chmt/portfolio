@@ -78,6 +78,8 @@ street(3.6, [[47.5, 131.5, HILLTOP.y], [53, 131.8, 8], [58.5, 133, 8.9], [66, 13
 street(5, [[115, 176], [115, 198]]); street(4, [[-148, 268], [-108, 268]])
 // Là où les trois tunnels rejoignent la piste
 street(4.5, [[47.5, 176], [47.5, 186]], true); street(5, [[99, 167.5], [99, 178]], true); street(5, [[-98, 172], [-98, 184]], true)
+// Et la cale du catamaran, au bord de la piste
+street(7, [[-44, 172], [-44, 179]], true)
 
 /** Recherche rapide : par cases de 8 m, les tronçons à moins de 30 m. */
 const CELL = 8, NEAR = 30, cells = new Map<number, [Street, number][]>(), key = (x: number, z: number) => Math.floor(x / CELL) * 1000 + Math.floor(z / CELL)

@@ -1,5 +1,5 @@
 import { clamp } from './math'
-import { inTunnel, LAP, RAILS, ROAD, road, roadPoint, roadUnder, wrapS, type OnRoad } from './circuit-ground'
+import { inTunnel, LAP, onQuay, RAILS, reach, ROAD, road, roadPoint, roadUnder, wrapS, type OnRoad } from './circuit-ground'
 import { groundHeight, insideSolid } from './world'
 
 /**
@@ -19,6 +19,7 @@ const rooms = SIDES.map((side) => {
   const wall = new Uint8Array(LAP), raw = road.map((p, s) => {
     if (inTunnel(s, 2) || RAILS.some(([a, b, k]) => k === side && s > a - 2 && s < b + 2)) return EDGE
     if (inner[s]) { wall[s] = 1; return EDGE }
+    if (onQuay(s, side)) { wall[s] = 1; return Math.max(EDGE, reach(s, side) - 1) } // au bord de l'eau, la barrière retient la voiture
     let y = p.y
     for (let d = ROAD.half; d <= WIDE + 1.2; d += 0.3) {
       const x = p.x + Math.cos(p.yaw) * d * side, z = p.z - Math.sin(p.yaw) * d * side, g = groundHeight(x, z, y + 0.6)

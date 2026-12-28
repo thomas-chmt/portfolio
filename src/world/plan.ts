@@ -1,4 +1,4 @@
-import { beside, PORT } from './circuit-ground'
+import { beside, PORT, reach } from './circuit-ground'
 import { SNOW_END } from './snow-ground'
 
 /**
@@ -9,24 +9,22 @@ import { SNOW_END } from './snow-ground'
 export const WATER = -0.8, SEABED = -4
 /** Les docks gardent leurs propres coordonnées (layout.ts, harbor.ts) ; tout le quartier est posé ici, d'un bloc. */
 export const DOCKS = { x: 257, z: 12 }
-/** Bord des quais : le front de port, l'esplanade à l'entrée des docks, les docks eux-mêmes. */
-export const SHORE = { front: 208, gate: { x: 108, z: 236 }, docks: { x: 158, z: 274 } }
+/** Bord des quais : le front de port, entre la chicane (`from`) et l'esplanade à l'entrée des docks, les docks eux-mêmes. */
+export const SHORE = { from: 58, front: 198, gate: { x: 108, z: 236 }, docks: { x: 158, z: 274 } }
 /** Les limites de la baie au large, au pied des immeubles. */
 export const BAY = { west: -82, east: 364, south: 452, bend: 160, docks: 438 }
-/** Largeur du quai qui longe la piste, depuis son axe. */
-const QUAY = 12.4
 
 /** Les cales : des pentes douces entre l'eau et la terre, par où le catamaran redevient un vélo. `z0` : en haut, `z1` : au fond. */
-export const SLIPS = [{ x0: -52, x1: -36, z0: SHORE.front - 1, z1: SHORE.front + 26 }, { x0: 138, x1: 156, z0: SHORE.gate.z - 1, z1: SHORE.gate.z + 26 }]
+export const SLIPS = [{ x0: -52, x1: -36, z0: 178, z1: 205 }, { x0: 138, x1: 156, z0: SHORE.gate.z - 1, z1: SHORE.gate.z + 26 }]
 
-/** Vrai au-dessus de la mer. */
-export function inSea(x: number, z: number) {
-  const { front, gate, docks } = SHORE
-  if (z <= front || x >= BAY.east || z >= (x < BAY.bend ? BAY.south : BAY.docks) || (x >= gate.x && z <= gate.z) || (x >= docks.x && z <= docks.z)) return false
-  if (x > -60) return true
+/** Vrai au-dessus de la mer. À l'ouest de la chicane, elle va jusqu'au bord de la piste ; `under` : de combien on passe dessous. */
+export function inSea(x: number, z: number, under = 0) {
+  const { from, front, gate, docks } = SHORE, slip = SLIPS[0]
+  if (z < 160 || (z <= front && x >= from) || (z < slip.z0 && x >= slip.x0 && x <= slip.x1) || x >= BAY.east || z >= (x < BAY.bend ? BAY.south : BAY.docks) || (x >= gate.x && z <= gate.z) || (x >= docks.x && z <= docks.z)) return false
+  if (x > -60 && z > front) return true
   if (z > 404 && x < BAY.west) return false
-  const q = beside(x, z, PORT[0] - 16, PORT[1] + 8)
-  return q ? q.d > QUAY : x > -80
+  const q = beside(x, z, PORT[0] - 6, PORT[1] + 8)
+  return q ? q.d > reach(q.s, 1) - under : x > -80
 }
 
 /** Les immeubles qui ferment la map : des façades continues, à suivre en gardant la map à sa droite ou à sa gauche ; l'extérieur est l'autre côté. */

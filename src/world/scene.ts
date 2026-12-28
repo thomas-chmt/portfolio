@@ -520,9 +520,9 @@ function decals() {
   // Liseré au bord de la place : on voit où le sol s'arrête
   for (const [x0, x1] of [[-92, -60], [-48, -8.4], [8.4, 27], [33, 44.5], [50.5, 59], [64, 92]]) flat(x0, x1, -20.45, -20.02, 0xf4e52e, 6.02)
   // Le front de port et le bord des quais
-  for (let x = -40; x < 90; x += 6) flat(x, x + 3, 197.4, 197.6, 0x5f8fb0, 0.03)
-  const { front, gate, docks } = SHORE
-  for (const [x0, x1, z] of [[-88, -52.8, front], [-35.2, gate.x, front], [gate.x, 137.2, gate.z], [156.8, docks.x, gate.z], [docks.x, docks.x + 58, docks.z], [docks.x + 142, docks.x + 184, docks.z]]) flat(x0, x1, z - 0.8, z - 0.3, 0xf4e52e, 0.03)
+  for (let x = 78; x < 106; x += 6) flat(x, x + 3, 191.4, 191.6, 0x5f8fb0, 0.03)
+  const { from, front, gate, docks } = SHORE
+  for (const [x0, x1, z] of [[from, gate.x, front], [gate.x, 137.2, gate.z], [156.8, docks.x, gate.z], [docks.x, docks.x + 58, docks.z], [docks.x + 142, docks.x + 184, docks.z]]) flat(x0, x1, z - 0.8, z - 0.3, 0xf4e52e, 0.03)
   for (const [x, z0, z1] of [[gate.x, front, gate.z], [docks.x, gate.z, docks.z]]) flat(x + 0.3, x + 0.8, z0, z1, 0xf4e52e, 0.03)
   flat(22.1, 37.9, 5.55, 5.98, 0xf4e52e, 5.02)
 
