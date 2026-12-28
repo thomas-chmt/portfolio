@@ -257,7 +257,7 @@ export class BikePhysics {
     const T = TUNING
     const slope = this.slope()
     this.skis = onPiste(this.x, this.y, this.z, this.skis)
-    const flying = input.forward && !this.skis && this.speed * 3.6 >= 88
+    const flying = T.timeSpeed > T.maxSpeed && input.forward && !this.skis && this.speed * 3.6 >= 88
     const max = flying ? T.timeSpeed : input.sprint ? T.sprintSpeed : T.maxSpeed
 
     this.drifting = T.drift > 0 && !this.skis && input.back && input.forward && this.speed > 6 && (Math.abs(this.steer) > 0.25 || Math.abs(this.slip) > 0.15)

@@ -16,12 +16,13 @@ import { groundHeight } from '../world/world'
  * des virages, s'écrase à la réception et met du temps à se calmer ; chaque roue suit le sol de son côté.
  */
 // Solide : quelle que soit la hauteur, les ressorts encaissent. Il faut retomber sur le toit, ou prendre un mur de face à fond de turbo
-const DRIVE = { maxSpeed: 19, sprintSpeed: 31, timeSpeed: 31, pedal: 17, brake: 16, turn: 2.05, hopMin: 3, hopCharge: 3.6, crashWall: 60, crashImpact: 200, crashTilt: 2.3, crashSkew: 0, drift: 0.72 }
+const DRIVE = { maxSpeed: 25, sprintSpeed: 25, timeSpeed: 25, pedal: 17, brake: 16, turn: 2.05, hopMin: 3, hopCharge: 3.6, crashWall: 60, crashImpact: 200, crashTilt: 2.3, crashSkew: 0, drift: 0.72 }
 /**
- * Le turbo, sur Maj : trois secondes, puis il se recharge quand on lâche. On roule pour de vrai à 72 m/s : au-delà, la carte se traverse
+ * Le turbo, sur Maj : trois secondes, en l'air aussi. Vidé, Maj ne fait plus rien tant que la jauge n'est pas pleine ;
+ * il faut alors rappuyer, le garder enfoncé ne relance rien. On roule pour de vrai à 72 m/s : au-delà, la carte se traverse
  * en trois secondes et on ne tourne plus. Le compteur, lui, s'emballe jusqu'à 500 (celui de la monoplace triche aussi).
  */
-const TURBO = { sprintSpeed: 72, timeSpeed: 72, pedal: 55 }, TANK = 3, REFILL = 4, TOP = 500 / 3.6
+const TURBO = { sprintSpeed: 72, timeSpeed: 72, pedal: 55 }, TANK = 3, REFILL = 6, TOP = 500 / 3.6
 const R = 0.32, AXLE = 1.08, TRACK = 0.61
 /** Raideur et amortissement des ressorts : une oscillation de six dixièmes de seconde, qui rebondit deux ou trois fois. */
 const SPRING = 105, DAMPER = 4.4
@@ -162,7 +163,7 @@ export function deuche(rider: BikeModel) {
   model.streak.update = (from: THREE.Vector3, v: number, dt: number) => streak(on && root.visible ? model.body.localToWorld(at.set(0, 0.4, -1.7)) : from, v, dt)
 
   /** La suspension : ce que le sol et la conduite font à la caisse. */
-  const bounce = (p: any, pos: THREE.Vector3, gas: boolean, dt: number) => {
+  const bounce = (p: any, pos: THREE.Vector3, dt: number) => {
     const v = p.grounded ? p.speed : Math.hypot(p.vx, p.vz), jump = Math.abs(pos.y - height) > 3
     if (fresh || jump) { speed = v; height = pos.y; pitch = p.pitch; push = fall = 0; fresh = false; heave.rest(); nose.rest(); roll.rest() }
     const flat = p.grounded || p.clearance < 0.12
@@ -191,8 +192,8 @@ export function deuche(rider: BikeModel) {
     clock += dt
     const shake = Math.sin(clock * 74) * 0.0035 / (1 + Math.abs(v) * 0.25)
     chassis.position.set(0, heave.x + shake, 0); chassis.rotation.set(nose.x, 0, roll.x + shake * 0.8)
-    const wild = clamp((v - 33) / 22, 0, 1) // au turbo : de longues flammes bleues
-    burn = damp(burn, (gas || wild > 0) && v > 13 ? clamp((v - 13) / 12, 0.25, 1) : 0, 9, dt)
+    const wild = clamp((v - 33) / 22, 0, 1) // des flammes au turbo seulement, de plus en plus longues et bleues
+    burn = damp(burn, wild > 0 ? 1 : 0, 9, dt)
     car.flames.forEach((f, i) => { f.visible = burn > 0.05; f.scale.set(0.7 + burn * 0.5, 0.7 + burn * 0.5, burn * (0.9 + 0.45 * Math.sin(clock * 61 + i * 2)) * (1 + wild * 2.4)) })
     car.jet.color.lerpColors(WARM, HOT, wild)
   }
@@ -219,7 +220,7 @@ export function deuche(rider: BikeModel) {
     if (!on || dt <= 0) return
     if (model.falling || !root.visible) { fresh = true; chassis.position.set(0, 0, 0); chassis.rotation.set(0, 0, 0); for (const f of car.flames) f.visible = false; return }
     model.root.rotation.z = 0 // un vélo se couche dans le virage, pas une voiture : c'est la caisse qui penche, de l'autre côté
-    bounce(p, pos, gas, dt)
+    bounce(p, pos, dt)
     if (!model.munching) sit(p) // la boule jaune conduit toute seule, la tête par le toit ouvert
   }
 
@@ -269,22 +270,25 @@ interface Game { world: { scene: THREE.Scene }; bike: any; model: BikeModel; sou
 export function secretDeuche({ world, bike, model, sound, other }: Game) {
   const car = deuche(model), engine = new Twin(), hear = sound.update.bind(sound), tyres = new Tyres(TRACK, AXLE)
   world.scene.add(tyres.group)
-  /** `tank` : secondes de turbo restantes. `blast` : il souffle. `dry` : vide, il faut lâcher Maj. */
-  let tank = TANK, blast = false, dry = false
+  /** `tank` : secondes de turbo restantes. `blast` : il souffle. `dry` : vidé, il attend d'être plein. `held` : Maj n'a pas été lâché depuis.
+   * `rest` : le répit avant de se recharger. `fade` : le turbo vient de finir, l'allure retombe. */
+  let tank = TANK, blast = false, dry = false, held = false, rest = 0, fade = false
   const pace = () => (bike.grounded ? Math.abs(bike.speed) : Math.hypot(bike.vx, bike.vz))
   const usable = () => car.on && bike.crashed <= 0 && !bike.boat && !bike.rail && !bike.skis && bike.loop < 0
   const step = bike.step.bind(bike)
   bike.step = (dt: number, input: Input) => {
     if (!car.on) return step(dt, input)
-    if (!input.sprint) dry = false
-    const go = usable() && input.sprint && (!input.back || input.forward) && !dry && tank > 0
-    if (go) { if (bike.grounded) tank -= dt; if (tank <= 0) { tank = 0; dry = true } } // en l'air il ne pousse rien : il ne se vide pas
-    else if (!input.sprint) tank = Math.min(TANK, tank + (dt * TANK) / REFILL)
-    if (go !== blast) { blast = go; tune(go ? { ...DRIVE, ...TURBO } : DRIVE); if (go) { sound.boost(); bike.compress = 0.6 } }
+    if (!input.sprint) held = false
+    const go = usable() && input.sprint && (!input.back || input.forward) && !dry && !held
+    if (go) { rest = 1; if ((tank -= dt) <= 0) { tank = rest = 0; dry = held = true } }
+    else if ((rest -= dt) <= 0 && (tank = Math.min(TANK, tank + (dt * TANK) / REFILL)) >= TANK) dry = false
+    if (go !== blast) { blast = go; fade = !go; tune(go ? { ...DRIVE, ...TURBO } : DRIVE); if (go) { sound.boost(); bike.compress = 0.6 } }
     const v = pace()
     // Plus on va vite, plus le volant mord : sinon elle irait tout droit
     TUNING.turn = DRIVE.turn * (1 + Math.max(0, v - 24) * 0.036)
-    if (!go && bike.grounded && bike.speed > 36) bike.speed = damp(bike.speed, 31, 1.1, dt)
+    // Turbo fini : au sol l'air freine tout seul, en vol il faut l'aider
+    if (v < 31) fade = false
+    else if (fade && !bike.grounded) { const k = damp(v, 30, 1.8, dt) / v; bike.vx *= k; bike.vz *= k }
     if (go && bike.grounded && !input.forward) input = { ...input, forward: true } // Maj suffit
     // Très vite, on avance par demi-pas : pas question de traverser un mur
     if (v > 36) { step(dt / 2, input); step(dt / 2, input) } else step(dt, input)
@@ -296,7 +300,7 @@ export function secretDeuche({ world, bike, model, sound, other }: Game) {
   secretWord('plouf', () => {
     const on = !car.on
     other.set(false); car.set(on); tune(on ? DRIVE : {})
-    tank = TANK; blast = dry = false
+    tank = TANK; blast = dry = held = fade = false; rest = 0
     if (!model.falling) (model as any).puff(V(bike.x, bike.y + 0.4, bike.z), 12)
     sound.boost()
     showTrick(on ? 'Ploufmobile!' : 'Back to the bike')
@@ -311,5 +315,7 @@ export function secretDeuche({ world, bike, model, sound, other }: Game) {
     },
     /** Le réservoir, de 0 à 1, ou null quand il ne sert pas. */
     left: () => (usable() ? tank / TANK : null),
+    /** Vidé : il se recharge, Maj ne fait rien. */
+    cooling: () => dry,
   })
 }

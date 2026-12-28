@@ -357,7 +357,7 @@ function advance(real: number) {
   sound.update(bike, input.forward, dt, circuit.inCar)
   sound.chopper(bike.y < -4 ? 0 : clamp(1 - snow.heli.at.distanceTo(bike) / 60, 0, 1), dt)
   setSpeed(circuit.inCar ? bike.speed * 2 : deuche.shown(bike.grounded ? bike.speed : Math.hypot(bike.vx, bike.vz)))
-  setTurbo(circuit.inCar ? null : deuche.left())
+  setTurbo(circuit.inCar ? null : deuche.left(), deuche.cooling())
 
   // L'aide se replie toute seule une fois qu'on roule.
   ridden += Math.abs(bike.speed) * dt

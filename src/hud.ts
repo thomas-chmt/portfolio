@@ -16,8 +16,9 @@ export function setSpeed(ms: number) {
 
 const turboEl = $('turbo')
 let gauge = -1
-/** La jauge du turbo, sous le compteur : de 0 à 1, ou null pour la cacher. */
-export function setTurbo(k: number | null) {
+/** La jauge du turbo, sous le compteur : de 0 à 1, ou null pour la cacher. `cooling` : rose, le temps de se recharger. */
+export function setTurbo(k: number | null, cooling: boolean) {
+  turboEl.classList.toggle('cooling', cooling)
   const w = k === null ? -1 : Math.round(k * 100)
   if (w === gauge) return
   gauge = w
