@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { BikeModel } from './bike/model'
+import { lightCycle } from './bike/moto'
 import type { BikePhysics } from './bike/physics'
-import { FLAG, type Remote, type State } from './online'
+import { FLAG, onMoto, type Remote, type State } from './online'
+import { Cars } from './world/contact'
 import { clamp, lerp, wrapAngle } from './world/math'
 import { glow } from './world/neon'
 
@@ -13,11 +15,13 @@ const DELAY = 180
 const FULL = 8, REACH = 110, MAX = 30
 
 /** `who` : le visiteur affiché, null quand le modèle est libre. */
-interface Body { model: BikeModel; p: BikePhysics; who: Remote | null }
+interface Body { model: BikeModel; moto: ReturnType<typeof lightCycle> | null; p: BikePhysics; who: Remote | null }
 
 /** Les autres visiteurs : de vrais riders de près, un losange de leur couleur au-dessus de la tête. */
 export class Riders {
   readonly group = new THREE.Group()
+  /** Les monoplaces des autres, sans le retard du réseau : on les voit là où on les touche. */
+  readonly cars = new Cars()
   private bodies: Body[] = []
   private marks: THREE.InstancedMesh
   private o = new THREE.Object3D()
@@ -35,23 +39,24 @@ export class Riders {
     if (!b) {
       if (this.bodies.length >= FULL) return null
       const model = new BikeModel(true)
-      b = { model, who: null, p: { vy: 0, airTime: 0, clearance: 0, preload: 0, compress: 0, revert: 0, crashInfo: { vx: 0, vy: 0, vz: 0, wall: false } } as unknown as BikePhysics }
+      b = { model, moto: null, who: null, p: { vy: 0, airTime: 0, clearance: 0, preload: 0, compress: 0, revert: 0, crashInfo: { vx: 0, vy: 0, vz: 0, wall: false } } as unknown as BikePhysics }
       this.bodies.push(b)
       this.group.add(model.root, model.streak.mesh, model.car.fire)
     }
-    if (b.who !== who) { b.who = who; b.model.tint(PAINT[who.color % PAINT.length]); this.show(b, true) }
+    if (b.who !== who) { b.who = who; b.moto?.set(false); b.model.tint(PAINT[who.color % PAINT.length]); b.moto?.tint(PAINT[who.color % PAINT.length]); b.moto?.clear(); this.show(b, true) }
     return b
   }
   private show(b: Body, on: boolean) { b.model.root.visible = b.model.streak.mesh.visible = b.model.car.fire.visible = on }
 
   update(remotes: Map<number, Remote>, me: THREE.Vector3, time: number, dt: number) {
     const now = performance.now() - DELAY
+    this.cars.update(remotes.values(), (f) => !!(f & FLAG.driving), performance.now(), dt)
     const list = [...remotes.values()].filter((r) => r.track.length).slice(0, MAX).map((r) => {
-      const s = at(r, now)
+      const car = this.cars.list.get(r.id), s = car ? [car.x, car.y, car.z, car.yaw, ...r.track[r.track.length - 1].s.slice(4)] : at(r, now)
       return { r, s, d: Math.hypot(s[0] - me.x, s[1] - me.y, s[2] - me.z) }
     }).sort((a, b) => a.d - b.d)
     const near = list.slice(0, FULL).filter((e) => e.d < REACH), keep = new Set(near.map((e) => e.r))
-    for (const b of this.bodies) if (b.who && !keep.has(b.who)) { b.who = null; b.p.crashed = 0; b.model.reset(); this.show(b, false) }
+    for (const b of this.bodies) if (b.who && !keep.has(b.who)) { b.who = null; b.p.crashed = 0; b.moto?.set(false); b.moto?.clear(); b.model.reset(); this.show(b, false) }
 
     for (const { r, s, d } of near) {
       const b = this.body(r)
@@ -64,6 +69,9 @@ export class Riders {
       p.crashed = f & FLAG.crashed ? 1 : 0
       if (!was && p.crashed) { const q = r.track[Math.max(0, r.track.length - 3)].s; p.crashInfo = { vx: Math.sin(q[3]) * q[6], vy: 0, vz: Math.cos(q[3]) * q[6], wall: false } }
       b.model.munching = !!(f & FLAG.munching); b.model.racing = !!(f & FLAG.driving)
+      // La moto n'est construite que pour un rider qui l'a trouvée
+      if (onMoto(f) && !b.moto) { b.moto = lightCycle(b.model); b.moto.tint(PAINT[r.color % PAINT.length]); this.group.add(b.moto.wall) }
+      b.moto?.set(onMoto(f))
       pos.set(s[0], s[1], s[2])
       b.model.update(p, pos, !!(f & FLAG.pedalling), dt, me)
       // Au départ tout le monde est au même endroit : celui qui est pile sur nous s'efface

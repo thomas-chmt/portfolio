@@ -129,19 +129,19 @@ export function projectScreens() {
     group.add(o)
   }
 
-  // Le grand panneau du skatepark indique les trois quartiers et le départ du circuit. Face au sud : l'est est à gauche.
+  // Le grand panneau du skatepark indique les trois quartiers. Face au sud : l'est est à gauche.
   {
     const w = 16.4, h = 5.8, W = 1180, H = 418
     const map = canvasTexture(W, H, (c) => {
       c.fillStyle = '#080a14'; c.fillRect(0, 0, W, H)
-      const rows: [string, Icon, string, number][] = [['DATA DOCK', 'fish', '#19e0ff', -Math.PI / 3], ['STUDIO', 'bolt', '#b45cff', -Math.PI / 2], ['ARCADE', 'joystick', '#ff2e74', -Math.PI / 2], ['MONACO F1', 'flag', '#ffe14d', Math.PI / 6]]
+      const rows: [string, Icon, string, number][] = [['DATA DOCK', 'fish', '#19e0ff', -Math.PI / 3], ['STUDIO', 'bolt', '#b45cff', -Math.PI / 2], ['ARCADE', 'joystick', '#ff2e74', -Math.PI / 2]]
       c.textBaseline = 'middle'
       rows.forEach(([text, icon, color, turn], i) => {
-        const y = 62 + i * 98
+        const y = 81 + i * 128
         c.save(); c.translate(130, y); c.rotate(turn); c.strokeStyle = color; c.lineWidth = 13; c.lineCap = c.lineJoin = 'round'
         c.beginPath(); c.moveTo(0, 34); c.lineTo(0, -34); c.moveTo(-26, -8); c.lineTo(0, -34); c.lineTo(26, -8); c.stroke(); c.restore()
-        drawIcon(c, icon, 280, y, 35, color)
-        c.fillStyle = color; c.font = bungee(74); c.fillText(text, 370, y + 4)
+        drawIcon(c, icon, 290, y, 44, color)
+        c.fillStyle = color; c.font = bungee(92); c.fillText(text, 392, y + 5)
       })
       c.strokeStyle = '#d8f7ff'; c.lineWidth = 8; c.strokeRect(4, 4, W - 8, H - 8)
     })

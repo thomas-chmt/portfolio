@@ -5,12 +5,16 @@ import type { Input } from '../input'
 import { clamp, damp, lerp, wrapAngle } from './math'
 import { glow } from './neon'
 import { BOOSTS, inTunnel, LAP, MOUTHS, RAIL, RAILS, reach, ROAD, road, roadPoint, roadUnder, TUBE, TUNNEL_S, WALL, wrapS, type OnRoad } from './circuit-ground'
+import { beside, EDGE, roomAt } from './circuit-room'
 import { circuitDecor, TONE } from './circuit-decor'
+import { touch, type Car } from './contact'
 import { boreAt, boreRoof } from './landing'
 import { SEABED } from './plan'
 import { joined } from './streets'
+import { Sparks } from './sparks'
 import { Tyres } from './tyres'
 import { canvasTexture } from './texture'
+import { groundHeight, hitsPost } from './world'
 
 /** Tours d'une course. */
 export const LAPS = 2
@@ -23,6 +27,11 @@ const CAR = { max: 38, sprint: 44, boost: 52, push: 20, brake: 13, bite: 0.13, g
 const DRIFT = { angle: 0.72, grip: 1.16, drag: 8.6, from: 7 }
 /** Glissade naturelle : en braquant trop pour l'allure, et davantage encore au frein. */
 const LOOSE = { over: 0.2, brake: 0.3 }
+/**
+ * Un choc entre deux voitures : `bounce` est la part de l'élan échangée (chacun ne calcule que la sienne), puis on attend `again` secondes que
+ * l'autre ait réagi chez lui. Le choc de côté pousse en travers (`fade` : à quelle vitesse ça s'arrête), et loin du milieu il fait pivoter.
+ */
+const CRASH = { bounce: 0.65, again: 0.25, fade: 3.5, spin: 0.42, settle: 5, clear: 5.5 }
 const gripAt = (v: number) => CAR.grip + CAR.press * Math.abs(v)
 /** Le temps qu'il faut au mieux pour aller jusqu'à chaque mètre du tour, en coupant bien les virages. */
 const IDEAL = [0]
@@ -33,10 +42,13 @@ const SOLO = 3, LINE_UP = 4
 export const AWAY = 10
 const TUMBLE = 14
 /**
- * Au-delà du bitume et de son vibreur, on est sorti. Pour revenir, il faut être franchement dessus, à `CUT` mètres au plus de là où on l'a quitté.
+ * Passé le vibreur, à `EDGE`, la voiture roule encore, mais au ralenti : c'est à la limite de circuit-room.ts qu'on est sorti.
+ * Pour revenir à vélo, il faut être franchement sur la piste, à `CUT` mètres au plus de là où on l'a quittée.
  * Couper ne rapporte rien : la voiture ne repart qu'après le temps qu'aurait pris la piste, plus `FINE` secondes.
  */
-const OUT = ROAD.half + 1, BACK = ROAD.half - 0.6, CUT = 110, FINE = 1.5, RESCUE = 3
+const BACK = ROAD.half - 0.6, CUT = 110, FINE = 1.5, RESCUE = 3
+/** À côté du bitume : l'allure vers laquelle on retombe, et l'adhérence qui reste. */
+const ROUGH = { speed: 17, drag: 1.1, grip: 0.8 }
 
 const idealTime = (from: number, ahead: number) => { const a = Math.floor(wrapS(from)), b = a + Math.round(ahead); return b <= LAP ? IDEAL[b] - IDEAL[a] : IDEAL[LAP] - IDEAL[a] + IDEAL[b - LAP] }
 
@@ -67,7 +79,7 @@ export class Circuit {
   lap = 0
   place = 1
   rivals: Rival[] = []
-  onEvent: (e: 'enter' | 'leave' | 'light' | 'go' | 'boost' | 'bump' | 'off' | 'back' | 'cut' | 'lost') => void = () => {}
+  onEvent: (e: 'enter' | 'leave' | 'light' | 'go' | 'boost' | 'bump' | 'off' | 'back' | 'cut' | 'lost' | 'hit', force?: number) => void = () => {}
   onLap: (time: number) => void = () => {}
   onFinish: (place: number, total: number, time: number) => void = () => {}
   private s = 0
@@ -80,7 +92,20 @@ export class Circuit {
   /** Secondes à attendre à l'arrêt, après avoir coupé ou s'être fait remettre sur la piste. */
   private wait = 0
   private cutting = false
+  /** Débordement en cours : où il a commencé, et depuis combien de temps ; -1 sur le bitume. */
+  private wideFrom = -1
+  private wideTime = 0
   private tyres = new Tyres()
+  private sparks = new Sparks()
+  /** Les autres voitures, telles qu'on les voit. */
+  cars: Iterable<Car> = []
+  /** Celles qu'on traverse : quelqu'un vient d'être posé dessus. Elles redeviennent solides une fois écartées. */
+  private through = new Set<number>()
+  private placed = false
+  private hits = new Map<number, number>()
+  /** L'élan en travers et la rotation laissés par un choc. */
+  private shove = { x: 0, z: 0 }
+  private spin = 0
   private raceTime = 0
   private slot = 0
   private grid: number[] = []
@@ -98,7 +123,7 @@ export class Circuit {
   private lamps: THREE.MeshBasicMaterial[] = []
 
   constructor() {
-    this.group.add(this.deck, this.fence, this.tunnel(), ...this.portals(), this.gantry(), this.decor.group, this.tyres.group)
+    this.group.add(this.deck, this.fence, this.tunnel(), ...this.portals(), this.gantry(), this.decor.group, this.tyres.group, this.sparks.mesh)
   }
 
   get speed() { return this.v }
@@ -115,6 +140,7 @@ export class Circuit {
     this.deck.material.uniforms.bike.value.set(b.x, b.y, b.z)
     this.tyres.group.visible = this.race > 0
     if (this.race > 0) this.tyres.update(b, this.inCar && Math.abs(this.v) > 6 ? clamp((Math.abs(this.slip) - 0.1) / 0.4, 0, 1) : 0, dt)
+    this.sparks.update(dt)
     if (this.inCar && b.rail !== this.drive) this.stop()
     const q = !this.driving && !b.rail && !b.boat && b.crashed <= 0 ? roadUnder(b.x, b.z) : null
     this.near = !!q && Math.abs(b.y - q.y) < 2 && (q.s > LAP - 60 || q.s < 34)
@@ -169,7 +195,8 @@ export class Circuit {
       const gone = AWAY - this.away
       this.wait = ahead > 0 ? Math.max(0, idealTime(this.s, ahead) + FINE - gone) * clamp((ahead - 10) / 12, 0, 1) : 0 // un simple écart ne coûte que son élan
       this.away = 0; this.count(this.s, q.s); this.s = q.s; this.v = this.wait > 0 ? 0 : Math.max(0, b.speed)
-      this.course = b.yaw; this.slip = 0; this.cutting = true
+      this.course = b.yaw; this.slip = 0; this.cutting = true; this.wideFrom = -1
+      this.calm()
       b.rail = this.drive
       this.onEvent(this.wait > 0 ? 'cut' : 'back')
     } else if ((this.away -= dt) <= 0) { this.stop(); this.onEvent('lost') }
@@ -185,7 +212,8 @@ export class Circuit {
     const p = roadPoint(Math.floor(s)), k = s - Math.floor(s), q = roadPoint(Math.floor(s) + 1)
     b.spawn(lerp(p.x, q.x, k) + Math.cos(p.yaw) * d, lerp(p.z, q.z, k) - Math.sin(p.yaw) * d, p.yaw, lerp(p.y, q.y, k) + 0.5)
     b.pitch = Math.atan(p.slope); this.s = s
-    this.course = p.yaw; this.slip = this.wait = 0; this.drifting = false
+    this.course = p.yaw; this.slip = this.wait = 0; this.drifting = false; this.wideFrom = -1
+    this.calm()
     this.last.x = b.x; this.last.z = b.z
   }
 
@@ -245,7 +273,7 @@ export class Circuit {
       return this.settle(b, q)
     }
 
-    const racing = this.phase === 'race'
+    const racing = this.phase === 'race', rough = Math.abs(q.d) > EDGE
     let max = input.sprint ? CAR.sprint : CAR.max
     if (racing && this.place > 1) {
       // L'aspiration : celui qui est derrière revient un peu
@@ -260,6 +288,7 @@ export class Circuit {
     else if (input.back) this.v = Math.max(-6, this.v - 8 * dt)
     else if (input.forward && this.v < max) this.v += (this.v < 0 ? CAR.brake : CAR.push * (1 - 0.85 * (Math.max(0, this.v) / max) ** 1.5)) * dt
     else this.v -= way * Math.min(speed, (input.forward ? 7 : 3 + speed * 0.12) * dt)
+    if (rough) this.v -= Math.max(0, this.v - ROUGH.speed) * ROUGH.drag * dt
     this.v -= 13 * Math.sin(Math.atan(roadPoint(Math.floor(q.s)).slope)) * Math.cos(b.yaw - roadPoint(Math.floor(q.s)).yaw) * 0.45 * dt // la pente se sent, sans plus
 
     const pad = BOOSTS.some(([from, to, side]) => q.s > from && q.s < to && q.d * side > -0.4)
@@ -269,35 +298,50 @@ export class Circuit {
 
     // Aucune aide : la voiture va tout droit si on ne tourne pas. L'adhérence est partagée entre le frein et le virage :
     // trop vite, elle élargit ; freiner en braquant élargit encore plus. En dérapage, elle accroche mieux mais perd de l'allure
-    const hard = input.back && !this.drifting && this.v > 8, most = (gripAt(this.v) * (this.drifting ? DRIFT.grip : hard ? 0.66 : 1)) / Math.max(6, Math.abs(this.v))
+    const hard = input.back && !this.drifting && this.v > 8, most = (gripAt(this.v) * (rough ? ROUGH.grip : 1) * (this.drifting ? DRIFT.grip : hard ? 0.66 : 1)) / Math.max(6, Math.abs(this.v))
     const want = b.steer * CAR.turn + this.slip * 0.8, over = clamp(Math.abs(b.steer * CAR.turn) / most - 1, 0, 1)
     const aim = this.v < 6 ? 0 : this.drifting ? b.steer * DRIFT.angle : b.steer * (over * LOOSE.over + (hard ? LOOSE.brake * clamp(this.v / 24, 0, 1) : 0))
-    this.slip = damp(this.slip, aim, this.drifting ? 5 : 4, dt)
+    this.slip = damp(this.slip, aim, this.drifting ? 5 : 4, dt) + this.spin * dt
+    this.spin *= Math.exp(-CRASH.settle * dt)
     // Braquer au-delà de ce que les pneus tiennent les use et ralentit
     if (!this.drifting) this.v -= Math.sign(this.v) * Math.min(Math.abs(this.v), clamp(Math.abs(want) - most, 0, 1.4) * 4 * dt)
     this.course += clamp(want, -most, most) * clamp(this.v / 5, -1, 1) * dt
     b.yaw = this.course + this.slip
-    b.x += Math.sin(this.course) * this.v * dt; b.z += Math.cos(this.course) * this.v * dt
+    b.x += (Math.sin(this.course) * this.v + this.shove.x) * dt; b.z += (Math.cos(this.course) * this.v + this.shove.z) * dt
+    this.collide(b, q.y, dt)
 
     let at = this.under(b)
     if (at) { const wall = this.wall(at); if (wall && Math.abs(at.d) > wall) { this.scrape(b, at, wall); at = this.under(b) } }
+    if (at && Math.abs(at.d) > EDGE - 0.6 && this.hurt <= 0) this.knock(b, at)
     this.lapTime += dt
     if (racing) this.raceTime += dt
-    if (!at || Math.abs(at.d) > OUT) return this.fall(b)
+    if (!at || Math.abs(at.d) > roomAt(at.s, at.d).limit + 0.05) return this.fall(b)
+    this.widen(at, dt)
     this.count(this.s, at.s)
     this.s = at.s
     this.settle(b, at)
   }
 
-  /** La route sous la voiture ; jamais celle d'à côté. */
+  /** Déborder ne doit rien rapporter : de retour sur le bitume, on rend le temps gagné en coupant. */
+  private widen(at: OnRoad, dt: number) {
+    const d = Math.abs(at.d)
+    if (this.wideFrom < 0) { if (d > EDGE) { this.wideFrom = at.s; this.wideTime = 0 } return }
+    this.wideTime += dt
+    if (d > ROAD.half) return
+    const ahead = wrapS(at.s - this.wideFrom + LAP / 2) - LAP / 2, won = ahead > 8 ? idealTime(this.wideFrom, ahead) - this.wideTime : 0
+    this.wideFrom = -1
+    if (won > 0.15) { this.wait = won + 0.5; this.cutting = true; this.onEvent('cut') }
+  }
+  /** La route sous la voiture, ou à côté d'elle ; jamais celle d'à côté. */
   private under(b: BikePhysics): OnRoad | null {
-    const q = roadUnder(b.x, b.z)
-    return q && Math.abs(wrapS(q.s - this.s + LAP / 2) - LAP / 2) < 25 ? q : null
+    return beside(b.x, b.z, this.s, b.y)
   }
   /** Jusqu'où la voiture peut aller avant un mur, de ce côté ; 0 s'il n'y en a pas. */
   private wall(q: OnRoad) {
     if (inTunnel(q.s)) return TUBE.half - CAR.half
-    return RAILS.some(([a, b, side]) => q.s > a && q.s < b && side * q.d > 0) ? RAIL.at - CAR.half : 0
+    if (RAILS.some(([a, b, side]) => q.s > a && q.s < b && side * q.d > 0)) return RAIL.at - CAR.half
+    const { limit, hard } = roomAt(q.s, q.d)
+    return hard ? limit : 0
   }
   /** Contre un mur : on glisse le long, en perdant de la vitesse selon l'angle du choc. */
   private scrape(b: BikePhysics, q: OnRoad, wall: number) {
@@ -308,6 +352,46 @@ export class Circuit {
     this.slip *= 0.4; b.yaw = this.course + this.slip
     this.v *= 1 - Math.min(0.45, hit * 0.03)
     if (hit > 3 && this.hurt <= 0) { this.hurt = 0.5; this.onEvent('bump') }
+  }
+  /** Vient d'être posé sur la piste : plus d'élan, et on ne cogne pas ceux qui sont déjà là. */
+  private calm() { this.shove.x = this.shove.z = this.spin = 0; this.placed = true }
+  /** Les contacts. Chaque joueur ne déplace que sa voiture ; l'autre sent le même choc de son côté. */
+  private collide(b: BikePhysics, y: number, dt: number) {
+    const fade = Math.exp(-CRASH.fade * dt), { shove, through } = this
+    shove.x *= fade; shove.z *= fade
+    for (const c of this.cars) {
+      const far = Math.hypot(b.x - c.x, b.z - c.z)
+      if (far > CRASH.clear) through.delete(c.id)
+      else if (this.placed || c.fresh) through.add(c.id)
+      c.fresh = false
+      const t = far > CRASH.clear || through.has(c.id) || Math.abs(c.y - y) > 2 ? null : touch(b, c)
+      if (!t) continue
+      const out = t.deep * (1 - Math.exp(-14 * dt))
+      b.x += t.nx * out; b.z += t.nz * out
+      const sx = Math.sin(this.course), sz = Math.cos(this.course), closing = -((sx * this.v + shove.x - c.vx) * t.nx + (sz * this.v + shove.z - c.vz) * t.nz)
+      if (closing <= 0) continue
+      const first = this.clock - (this.hits.get(c.id) ?? -1) > CRASH.again, j = closing * (first ? CRASH.bounce : 2 * dt)
+      // Dans l'axe, on perd ou on gagne de la vitesse ; en travers, on est poussé
+      const long = (t.nx * sx + t.nz * sz) * j
+      this.v += long; shove.x += t.nx * j - sx * long; shove.z += t.nz * j - sz * long
+      if (!first || closing < 0.6) continue
+      this.hits.set(c.id, this.clock)
+      this.spin = clamp(this.spin + (t.lz * t.nx - t.lx * t.nz) * j * CRASH.spin, -5, 5)
+      this.sparks.burst(b.x + t.lx, y, b.z + t.lz, (b.vx + c.vx) / 2, (b.vz + c.vz) / 2, closing)
+      this.onEvent('hit', closing)
+    }
+    this.placed = false
+  }
+  /** Un lampadaire ou un arbre à côté du bitume : le choc casse l'élan et renvoie vers la piste. */
+  private knock(b: BikePhysics, q: OnRoad) {
+    const c = Math.cos(b.yaw), s = Math.sin(b.yaw)
+    for (const [f, x] of [[1.6, 0], [1.2, 0.7], [1.2, -0.7], [-0.8, 0.7], [-0.8, -0.7]]) if (hitsPost(b.x + s * f + c * x, q.y + 0.6, b.z + c * f - s * x)) {
+      const p = roadPoint(Math.floor(q.s)), side = Math.sign(q.d)
+      this.course = b.yaw = p.yaw + (Math.abs(wrapAngle(this.course - p.yaw)) < Math.PI / 2 ? 0 : Math.PI) - side * 0.12
+      b.x -= Math.cos(p.yaw) * side * 0.5; b.z += Math.sin(p.yaw) * side * 0.5
+      this.slip = 0; this.v *= 0.45; this.hurt = 0.4; this.onEvent('bump')
+      return
+    }
   }
   private fall(b: BikePhysics) {
     this.unseat(b)
@@ -474,8 +558,9 @@ export class Circuit {
   private barriers() {
     const pos: number[] = [], info: number[] = [], idx: number[] = [], near = this.bends()
     for (const side of [1, -1]) for (let i = 0; i <= LAP; i++) {
-      const p = roadPoint(i), w = wrapS(i), rail = RAILS.some(([a, b, k]) => k === side && w > a - 1 && w < b + 1), d = side * Math.min(7.6, reach(w, side) - 0.15, rail ? RAIL.at - 0.1 : 9), n = pos.length / 3
-      for (const h of [0, 1]) { pos.push(p.x + Math.cos(p.yaw) * d, p.y - 0.05, p.z - Math.sin(p.yaw) * d); info.push(i, h, near[w] * side) }
+      const p = roadPoint(i), w = wrapS(i), rail = RAILS.some(([a, b, k]) => k === side && w > a - 1 && w < b + 1), d = side * (inTunnel(w, 1) ? TUBE.half - 0.15 : rail ? RAIL.at - 0.1 : roomAt(w, side).limit + 0.75), n = pos.length / 3, x = p.x + Math.cos(p.yaw) * d, z = p.z - Math.sin(p.yaw) * d
+      const y = inTunnel(w, 1) || rail ? p.y : Math.min(p.y + 0.6, Math.max(p.y - 0.6, groundHeight(x, z, p.y + 0.8)))
+      for (const h of [0, 1]) { pos.push(x, y - 0.05, z); info.push(i, h, near[w] * side) }
       if (i < LAP) idx.push(n, n + 2, n + 1, n + 1, n + 2, n + 3)
     }
     const g = new THREE.BufferGeometry()

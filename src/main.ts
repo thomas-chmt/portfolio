@@ -5,6 +5,7 @@ import '@fontsource/chakra-petch/700.css'
 import './style.css'
 import * as THREE from 'three'
 import { BikeModel } from './bike/model'
+import { secretMoto } from './bike/moto'
 import { BikePhysics, CRASH_TIME, STEP } from './bike/physics'
 import { ChaseCamera } from './camera'
 import { sound } from './audio'
@@ -13,6 +14,7 @@ import { touchControls } from './touch'
 import { Portals } from './world/portals'
 import { PowerBlock } from './world/mushroom'
 import { Island } from './world/island'
+import { lostSign } from './world/sign'
 import { slalomPoints, Snow } from './world/snow'
 import { PacMaze } from './world/pacmaze'
 import { SubwayView } from './world/subway'
@@ -56,6 +58,8 @@ world.scene.add(circuit.group)
 world.scene.add(ghost.group, block.group, portals.group, riders.group, regatta.group, island.group)
 const subway = new SubwayView(bike)
 world.scene.add(subway.group)
+const moto = secretMoto({ bike, model, sound, world })
+world.scene.add(lostSign())
 const snow = new Snow(world.ground)
 world.scene.add(snow.group)
 online.onCount = setOnline
@@ -220,7 +224,7 @@ regatta.onFinish = (time) => {
 }
 circuit.best = load('monaco-lap-4', 0)
 let coached = false
-circuit.onEvent = (e) => {
+circuit.onEvent = (e, force = 0) => {
   if (e === 'enter') { score.reset(); sound.block('grow'); sync(); if (!coached) { coached = true; showPlace(document.documentElement.classList.contains('touch') ? 'Brake before the corners! Brake + gas to drift' : 'Brake before the corners! Brake + accelerate to drift') } }
   if (e === 'leave') sound.block('shrink')
   // Sorti de la piste : on est à vélo, le temps de revenir
@@ -232,6 +236,7 @@ circuit.onEvent = (e) => {
   if (e === 'go') { sound.light(true); showTrick('Go!') }
   if (e === 'boost') sound.boost()
   if (e === 'bump') sound.block('bump')
+  if (e === 'hit') { sound.clash(force); if (force > 9) showTrick('Crash!') }
 }
 circuit.onLap = (time) => {
   const before = circuit.best, record = !before || time < before
@@ -304,7 +309,7 @@ function advance(real: number) {
   block.update(bike, dt)
   island.update(bike, dt)
   subway.update(bike, dt)
-  if (circuit.driving) circuit.rivals = online.drivers()
+  if (circuit.driving) { circuit.rivals = online.drivers(); circuit.cars = [...riders.cars.list.values()] }
   circuit.update(bike, dt)
   model.racing = chase.race = circuit.inCar
   setOffer(circuit.near, circuit.driving)
@@ -328,7 +333,7 @@ function advance(real: number) {
   if (circuit.driving) setStatus(circuit.status)
   if (snow.run.next >= 0) setRace(snow.run.time, snow.run.next, snow.run.total)
   const points = score.total(finds.count, zones.length)
-  online.send(bike, model.munching, input.forward, points, circuit.inCar ? circuit.lap : -1)
+  online.send(bike, model.munching, input.forward, points, circuit.inCar ? circuit.lap : -1, moto.on)
   if ((rankLeft -= dt) <= 0) { rankLeft = 0.5; setRanking(online.ranking(points)); setInvite(online.invite() ?? (!circuit.driving && online.drivers().length ? MONACO : null)) }
   riders.update(online.riders, pos, time, dt)
   welcome(dt)

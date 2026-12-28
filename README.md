@@ -35,6 +35,8 @@ npm run build
 - `src/world/landing.ts` : la réception de la méga rampe et les trois tunnels sous la montée du circuit (méga rampe, pont, avenue des docks). `mushroom.ts` : le bloc à champignon.
 - `src/world/maze.ts`, `src/world/pacmaze.ts` et `src/bike/muncher.ts` : le labyrinthe sous la place, son plan, ses quatre fantômes et la conduite sur rails.
 - `src/bike/car.ts` : la voiture au-delà de 88 km/h.
+- `src/bike/moto.ts` et `src/world/sign.ts` : la moto de lumière secrète, que les autres riders voient aussi, et la pancarte perdue qui dit comment l'avoir.
+- `src/world/circuit-room.ts` : la place autour de la piste, où la monoplace peut déborder avant d'être sortie. `contact.ts` : les chocs entre voitures ; on prédit où est l'autre malgré le retard du réseau, et chaque joueur ne déplace que la sienne. `sparks.ts` : les étincelles.
 - `src/world/neon.ts` : l'ambiance cyberpunk (palette, tubes néon, skyline, trafic, pluie, carpe hologramme, écrans).
 - `src/render.ts` : le halo lumineux ; la résolution baisse toute seule si la machine ne suit pas.
 - `src/bike/physics.ts` : la conduite ; tous les réglages sont dans `TUNING`.

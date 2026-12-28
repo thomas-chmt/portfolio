@@ -11,6 +11,9 @@ const AWAY = 45_000
 export const FLAG = { grounded: 1, boat: 2, munching: 4, crashed: 8, loop: 16, pedalling: 32, sliding: 64, driving: 512 }
 /** Sur le circuit, le tour en cours tient sur trois bits. */
 export const LAP_BIT = 10
+/** La moto secrète réemploie le premier de ces bits, libre hors du circuit. */
+export const MOTO = 1024
+export const onMoto = (flags: number) => (flags & (FLAG.driving | MOTO)) === MOTO
 /** Un rider attend un adversaire à ce jeu (dossier de public/games). */
 export const WAITING: Record<string, number> = { 'connect-4': 128, 'sus-ball': 256 }
 /** x, y, z, cap, tangage, roulis, vitesse, guidon, drapeaux, points. */
@@ -110,7 +113,7 @@ export class Online {
     this.waiting = flag
     if (!this.last) return
     const s: State = JSON.parse(this.last)
-    s[8] = (s[8] & 127) | flag
+    s[8] = (s[8] & 127) | (onMoto(s[8]) ? MOTO : 0) | flag
     this.last = JSON.stringify(s)
     this.push()
   }
@@ -136,12 +139,12 @@ export class Online {
   }
 
   /** À appeler à chaque image : n'envoie que ce qui a changé, dix fois par seconde au plus. */
-  send(p: BikePhysics, munching: boolean, pedalling: boolean, points: number, lap = -1) {
+  send(p: BikePhysics, munching: boolean, pedalling: boolean, points: number, lap = -1, moto = false) {
     const now = performance.now()
     if (!this.me || this.ws?.readyState !== 1 || now - this.sent < EVERY) return
     const F = FLAG, r = (v: number) => Math.round(v * 100) / 100
     const flags = (p.grounded ? F.grounded : 0) | (p.boat ? F.boat : 0) | (munching ? F.munching : 0) | (p.crashed > 0 ? F.crashed : 0)
-      | (p.loop >= 0 ? F.loop : 0) | (pedalling ? F.pedalling : 0) | (p.sliding > 0 ? F.sliding : 0) | this.waiting | (lap < 0 ? 0 : F.driving | (lap << LAP_BIT))
+      | (p.loop >= 0 ? F.loop : 0) | (pedalling ? F.pedalling : 0) | (p.sliding > 0 ? F.sliding : 0) | this.waiting | (lap < 0 ? (moto ? MOTO : 0) : F.driving | (lap << LAP_BIT))
     const speed = p.grounded ? p.speed : Math.hypot(p.vx, p.vz)
     const text = JSON.stringify([r(p.x), r(p.y), r(p.z), r(p.yaw), r(p.pitch), r(p.lean), r(speed), r(p.steer), flags, points])
     if (text === this.last) return

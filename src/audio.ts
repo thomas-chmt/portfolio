@@ -123,6 +123,12 @@ class Sound {
     this.burst(900, 0.4, 0.8); this.tone(120, 35, 0.35, 0.7)
     for (const [d, f] of [[0.12, 1900], [0.3, 1400], [0.44, 2300], [0.8, 1100]]) { this.tone(f, f * 0.8, 0.12, 0.1, 'triangle', d); this.burst(f, 0.1, 0.25, 'bandpass', d) }
   }
+  /** Deux carrosseries qui se touchent. */
+  clash(force: number) {
+    const k = Math.min(1, 0.25 + force / 14)
+    this.burst(700, 0.16, 0.7 * k); this.tone(150, 48, 0.2, 0.55 * k); this.burst(3400, 0.22, 0.4 * k, 'bandpass', 0.01)
+    for (const f of [1480, 2210, 2960]) this.tone(f, f * 0.86, 0.14, 0.07 * k, 'triangle', 0.01)
+  }
   hop() { this.burst(1200, 0.1, 0.16, 'bandpass') }
   bounce() { this.tone(130, 520, 0.38, 0.4); this.tone(260, 780, 0.3, 0.12, 'triangle') }
   boost() { this.burst(1500, 0.6, 0.35, 'bandpass'); this.tone(180, 720, 0.45, 0.14, 'sawtooth') }
